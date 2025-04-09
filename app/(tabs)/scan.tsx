@@ -1,6 +1,6 @@
-"use client"
+'use client';
 
-import { useState, useRef } from "react"
+import { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -11,119 +11,142 @@ import {
   ScrollView,
   Dimensions,
   Alert,
-} from "react-native"
-import { CameraView, type CameraType, useCameraPermissions } from "expo-camera"
-import { useRouter } from "expo-router"
-import * as FileSystem from "expo-file-system"
+} from 'react-native';
+import { CameraView, useCameraPermissions, type CameraType } from 'expo-camera';
+import { useRouter } from 'expo-router';
 
-const { width } = Dimensions.get("window")
-
-// const GOOGLE_CLOUD_API_KEY = "AIzaSyC5W__hlPGI3Kq_zzZDsKwBF2Y_spcNdS8"
+const { width } = Dimensions.get('window');
 
 const performOCR = async (imageUri: string): Promise<string> => {
   try {
-    const apiUrl = "https://api.ocr.space/parse/image";
-    const apiKey = "K82500629388957"; // Replace with your actual key
+    const apiUrl = 'https://api.ocr.space/parse/image';
+    const apiKey = 'K82500629388957';
 
     const formData = new FormData();
-
-    // Append necessary parameters
-    formData.append("apikey", apiKey);
-    formData.append("language", "eng");
-    formData.append("isOverlayRequired", "false");
-    formData.append("scale", "true");
-    formData.append("OCREngine", "2");
-
-    // Prepare image file for upload
-    const imageFile = {
+    formData.append('apikey', apiKey);
+    formData.append('language', 'eng');
+    formData.append('isOverlayRequired', 'false');
+    formData.append('scale', 'true');
+    formData.append('OCREngine', '2');
+    formData.append('file', {
       uri: imageUri,
-      type: "image/jpeg", // or image/png depending on your image
-      name: "image.jpg",
-    } as any;
+      type: 'image/jpeg',
+      name: 'image.jpg',
+    } as any);
 
-    formData.append("file", imageFile);
-
-    // Send POST request to OCR.Space API
     const response = await fetch(apiUrl, {
-      method: "POST",
+      method: 'POST',
       body: formData,
       headers: {
-        Accept: "application/json",
+        Accept: 'application/json',
       },
     });
 
     const result = await response.json();
-
-    // Check for errors in response
     if (result.IsErroredOnProcessing) {
-      console.error("OCR Error:", result.ErrorMessage);
-      return `OCR Error: ${result.ErrorMessage?.join(", ") || "Unknown error"}`;
+      return `OCR Error: ${result.ErrorMessage?.join(', ') || 'Unknown error'}`;
     }
 
-    const parsedText = result.ParsedResults?.[0]?.ParsedText || "No text detected";
-    return parsedText.trim();
+    return result.ParsedResults?.[0]?.ParsedText?.trim() || 'No text detected';
   } catch (error: any) {
-    console.error("Exception during OCR:", error);
-    return `Error: ${error.message || "Unknown error occurred"}`;
+    return `Error: ${error.message || 'Unknown error occurred'}`;
   }
 };
 
-
 export default function ScanScreen() {
-  const router = useRouter()
-  const [permission, requestPermission] = useCameraPermissions()
-  const [type, setType] = useState<CameraType>("back")
-  const [capturedImage, setCapturedImage] = useState<string | null>(null)
-  const [recognizedText, setRecognizedText] = useState<string>("")
-  const [isProcessing, setIsProcessing] = useState(false)
-  const cameraRef = useRef(null)
+  const router = useRouter();
+  const [permission, requestPermission] = useCameraPermissions();
+  const [cameraType, setCameraType] = useState<CameraType>('back');
+  const [selectedType, setSelectedType] = useState<string | null>(null);
+  const [capturedImage, setCapturedImage] = useState<string | null>(null);
+  const [recognizedText, setRecognizedText] = useState<string>('');
+  const [isProcessing, setIsProcessing] = useState(false);
+  const cameraRef = useRef(null);
 
-  const processImage = async (uri: string) => {
-    try {
-      setIsProcessing(true)
-
-      // Log the image URI for debugging
-      console.log("Processing image:", uri)
-
-      // Perform OCR on the image
-      const extractedText = await performOCR(uri)
-      setRecognizedText(extractedText)
-
-      setIsProcessing(false)
-    } catch (error) {
-      console.error("Error processing image:", error)
-      setIsProcessing(false)
-      setRecognizedText(`Error processing image: ${error.message}`)
-      Alert.alert("Error", "Failed to process image. Please try again.")
-    }
-  }
+  useEffect(() => {
+    // Reset selection when screen opens
+    setSelectedType(null);
+    setCapturedImage(null);
+    setRecognizedText('');
+  }, []);
 
   const takePicture = async () => {
     if (cameraRef.current) {
       try {
         const photo = await cameraRef.current.takePictureAsync({
-          quality: 0.8, // Reduced quality for smaller file size
-        })
-        setCapturedImage(photo.uri)
-        await processImage(photo.uri)
+          quality: 0.8,
+        });
+        setCapturedImage(photo.uri);
+        await processImage(photo.uri);
       } catch (error) {
-        console.error("Failed to take picture:", error)
-        Alert.alert("Error", "Failed to take picture. Please try again.")
+        Alert.alert('Error', 'Failed to take picture. Please try again.');
       }
     }
-  }
+  };
+
+  const processImage = async (uri: string) => {
+    try {
+      setIsProcessing(true);
+      const text = await performOCR(uri);
+      setRecognizedText(text);
+    } catch (error: any) {
+      setRecognizedText(`Error processing image: ${error.message}`);
+      Alert.alert('Error', 'Failed to process image.');
+    } finally {
+      setIsProcessing(false);
+    }
+  };
 
   const retake = () => {
-    setCapturedImage(null)
-    setRecognizedText("")
+    setCapturedImage(null);
+    setRecognizedText('');
+  };
+
+  const handleSelectType = (type: string) => {
+    setSelectedType(type);
+  };
+
+  // STEP 1: Type Selection UI
+  if (!selectedType) {
+    return (
+      <View style={styles.container}>
+        <Text style={styles.title}>Select Document Type</Text>
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Purchase</Text>
+          {['Invoice', 'Bill', 'Other'].map((t) => (
+            <TouchableOpacity
+              key={`purchase-${t}`}
+              style={styles.button}
+              onPress={() => handleSelectType(`Purchase - ${t}`)}
+            >
+              <Text style={styles.buttonText}>{t}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+
+        <View style={styles.section}>
+          <Text style={styles.sectionTitle}>Sale</Text>
+          {['Invoice', 'Bill', 'Other'].map((t) => (
+            <TouchableOpacity
+              key={`sale-${t}`}
+              style={styles.button}
+              onPress={() => handleSelectType(`Sale - ${t}`)}
+            >
+              <Text style={styles.buttonText}>{t}</Text>
+            </TouchableOpacity>
+          ))}
+        </View>
+      </View>
+    );
   }
 
+  // STEP 2: Handle permission
   if (!permission) {
     return (
       <View style={styles.container}>
         <Text style={styles.title}>Loading Camera...</Text>
       </View>
-    )
+    );
   }
 
   if (!permission.granted) {
@@ -134,9 +157,10 @@ export default function ScanScreen() {
           <Text style={styles.buttonText}>Enable Camera</Text>
         </TouchableOpacity>
       </View>
-    )
+    );
   }
 
+  // STEP 3: Show result
   if (capturedImage) {
     return (
       <View style={styles.container}>
@@ -145,13 +169,13 @@ export default function ScanScreen() {
         {isProcessing ? (
           <View style={styles.processingContainer}>
             <ActivityIndicator size="large" color="#007AFF" />
-            <Text style={styles.processingText}>Extracting text from image...</Text>
+            <Text style={styles.processingText}>Extracting text...</Text>
           </View>
         ) : (
           <View style={styles.resultContainer}>
             <Text style={styles.resultTitle}>Recognized Text:</Text>
             <ScrollView style={styles.textContainer}>
-              <Text style={styles.recognizedText}>{recognizedText || "No text detected"}</Text>
+              <Text style={styles.recognizedText}>{recognizedText}</Text>
             </ScrollView>
             <TouchableOpacity style={styles.button} onPress={retake}>
               <Text style={styles.buttonText}>Take Another Picture</Text>
@@ -159,20 +183,29 @@ export default function ScanScreen() {
           </View>
         )}
       </View>
-    )
+    );
   }
 
+  // STEP 4: Camera Screen
   return (
     <View style={styles.cameraContainer}>
-      <CameraView ref={cameraRef} style={styles.camera} type={type}>
+      <CameraView ref={cameraRef} style={styles.camera} type={cameraType}>
         <View style={styles.overlay}>
+          <TouchableOpacity
+            style={styles.backButton}
+            onPress={() => setSelectedType(null)}
+          >
+            <Text style={styles.backButtonText}>← Back</Text>
+          </TouchableOpacity>
           <View style={styles.scanFrame} />
         </View>
 
         <View style={styles.controls}>
           <TouchableOpacity
             style={styles.flipButton}
-            onPress={() => setType((current) => (current === "back" ? "front" : "back"))}
+            onPress={() =>
+              setCameraType((prev) => (prev === 'back' ? 'front' : 'back'))
+            }
           >
             <Text style={styles.flipText}>Flip</Text>
           </TouchableOpacity>
@@ -183,135 +216,145 @@ export default function ScanScreen() {
         </View>
       </CameraView>
     </View>
-  )
+  );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: "#fff",
+    padding: 20,
+    justifyContent: 'center',
+    backgroundColor: '#fff',
+  },
+  title: {
+    fontSize: 22,
+    fontWeight: '600',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  section: {
+    marginBottom: 24,
+  },
+  sectionTitle: {
+    fontSize: 18,
+    fontWeight: '500',
+    marginBottom: 10,
+  },
+  button: {
+    backgroundColor: '#007AFF',
+    paddingVertical: 12,
+    paddingHorizontal: 18,
+    borderRadius: 10,
+    marginVertical: 6,
+  },
+  buttonText: {
+    color: '#fff',
+    fontSize: 16,
+    textAlign: 'center',
   },
   cameraContainer: {
     flex: 1,
-    backgroundColor: "#000",
+    backgroundColor: '#000',
   },
   camera: {
     flex: 1,
   },
   overlay: {
     ...StyleSheet.absoluteFillObject,
-    justifyContent: "center",
-    alignItems: "center",
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   scanFrame: {
     width: width * 0.8,
     height: width * 1.1,
     borderWidth: 2,
-    borderColor: "#fff",
+    borderColor: '#fff',
     borderRadius: 12,
-    backgroundColor: "transparent",
+    backgroundColor: 'transparent',
   },
   controls: {
-    flex: 1,
-    backgroundColor: "transparent",
-    flexDirection: "row",
-    justifyContent: "space-between",
+    flexDirection: 'row',
+    justifyContent: 'space-between',
     padding: 20,
-    position: "absolute",
+    position: 'absolute',
     bottom: 0,
     left: 0,
     right: 0,
   },
   flipButton: {
-    alignSelf: "flex-end",
     padding: 15,
-    backgroundColor: "rgba(0,0,0,0.6)",
+    backgroundColor: 'rgba(0,0,0,0.6)',
     borderRadius: 8,
   },
   flipText: {
+    color: '#fff',
     fontSize: 16,
-    color: "#fff",
-    fontFamily: "Inter_600SemiBold",
   },
   captureButton: {
-    alignSelf: "flex-end",
     width: 70,
     height: 70,
     borderRadius: 35,
-    backgroundColor: "rgba(255,255,255,0.3)",
-    justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: 'rgba(255,255,255,0.3)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   captureInner: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: "#fff",
+    backgroundColor: '#fff',
   },
   preview: {
     flex: 1,
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
+    width: '100%',
+    height: '100%',
+    resizeMode: 'contain',
   },
   processingContainer: {
-    position: "absolute",
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: "rgba(255,255,255,0.9)",
-    justifyContent: "center",
-    alignItems: "center",
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(255,255,255,0.9)',
+    justifyContent: 'center',
+    alignItems: 'center',
   },
   processingText: {
     marginTop: 10,
     fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
+    fontWeight: '500',
   },
   resultContainer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    backgroundColor: "rgba(255,255,255,0.95)",
+    backgroundColor: '#fff',
     padding: 20,
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
   },
   resultTitle: {
     fontSize: 18,
-    fontFamily: "Inter_600SemiBold",
+    fontWeight: '600',
     marginBottom: 10,
   },
   textContainer: {
-    backgroundColor: "#f5f5f5",
-    borderRadius: 12,
+    backgroundColor: '#f2f2f2',
+    borderRadius: 10,
     padding: 15,
-    maxHeight: 300,
+    maxHeight: 250,
     marginBottom: 20,
   },
   recognizedText: {
     fontSize: 14,
-    fontFamily: "Inter_400Regular",
   },
-  title: {
-    fontSize: 24,
-    fontFamily: "Inter_600SemiBold",
-    marginTop: 24,
-    marginBottom: 12,
-    textAlign: "center",
+  backButton: {
+    position: "absolute",
+    top: 40,
+    left: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 8,
+    zIndex: 10,
   },
-  button: {
-    backgroundColor: "#007AFF",
-    paddingHorizontal: 20,
-    paddingVertical: 15,
-    borderRadius: 12,
-    alignItems: "center",
-  },
-  buttonText: {
+  backButtonText: {
     color: "#fff",
     fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
   },
-})
+  
+});
