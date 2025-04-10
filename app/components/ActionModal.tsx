@@ -1,81 +1,48 @@
-import React from "react"
-import { View, Text, StyleSheet, TouchableOpacity, Modal, Animated, Dimensions } from "react-native"
-import { Eye, Trash2 } from "lucide-react-native"
+import { View, Text, Modal, StyleSheet, TouchableOpacity, TouchableWithoutFeedback } from "react-native"
+import { Feather } from "@expo/vector-icons"
 
-type ActionModalProps = {
+interface ActionModalProps {
   visible: boolean
   onClose: () => void
   onPreview: () => void
+  onShare?: () => void
   onDelete: () => void
   documentTitle: string
 }
 
-const { height } = Dimensions.get("window")
-
-export default function ActionModal({ visible, onClose, onPreview, onDelete, documentTitle }: ActionModalProps) {
-  const [animation] = React.useState(new Animated.Value(0))
-
-  React.useEffect(() => {
-    if (visible) {
-      Animated.spring(animation, {
-        toValue: 1,
-        useNativeDriver: true,
-        tension: 65,
-        friction: 8,
-      }).start()
-    } else {
-      Animated.timing(animation, {
-        toValue: 0,
-        duration: 200,
-        useNativeDriver: true,
-      }).start()
-    }
-  }, [visible])
-
-  const translateY = animation.interpolate({
-    inputRange: [0, 1],
-    outputRange: [height, 0],
-  })
-
+const ActionModal = ({ visible, onClose, onPreview, onShare, onDelete, documentTitle }: ActionModalProps) => {
   return (
-    <Modal visible={visible} transparent animationType="none">
-      <View style={styles.overlay}>
-        <TouchableOpacity style={styles.backdrop} onPress={onClose} activeOpacity={1} />
-        <Animated.View
-          style={[
-            styles.modalContainer,
-            {
-              transform: [{ translateY }],
-            },
-          ]}
-        >
-          <View style={styles.handle} />
-          <Text style={styles.title}>Document Actions</Text>
-          <Text style={styles.subtitle} numberOfLines={1} ellipsizeMode="middle">
-            {documentTitle}
-          </Text>
+    <Modal transparent visible={visible} animationType="fade" onRequestClose={onClose}>
+      <TouchableWithoutFeedback onPress={onClose}>
+        <View style={styles.overlay}>
+          <TouchableWithoutFeedback>
+            <View style={styles.modalContent}>
+              <Text style={styles.title}>{documentTitle}</Text>
 
-          <View style={styles.actionsContainer}>
-            <TouchableOpacity style={styles.actionButton} onPress={onPreview}>
-              <View style={[styles.iconContainer, { backgroundColor: "#007AFF" }]}>
-                <Eye size={24} color="#fff" />
-              </View>
-              <Text style={styles.actionText}>Preview</Text>
-            </TouchableOpacity>
+              <TouchableOpacity style={styles.actionButton} onPress={onPreview}>
+                <Feather name="eye" size={22} color="#007AFF" />
+                <Text style={styles.actionText}>Open</Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity style={styles.actionButton} onPress={onDelete}>
-              <View style={[styles.iconContainer, { backgroundColor: "#FF3B30" }]}>
-                <Trash2 size={24} color="#fff" />
-              </View>
-              <Text style={[styles.actionText, { color: "#FF3B30" }]}>Delete</Text>
-            </TouchableOpacity>
-          </View>
+              {onShare && (
+                <TouchableOpacity style={styles.actionButton} onPress={onShare}>
+                  <Feather name="share" size={22} color="#007AFF" />
+                  <Text style={styles.actionText}>Share</Text>
+                </TouchableOpacity>
+              )}
 
-          <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
-            <Text style={styles.cancelText}>Cancel</Text>
-          </TouchableOpacity>
-        </Animated.View>
-      </View>
+              <TouchableOpacity style={styles.actionButton} onPress={onDelete}>
+                <Feather name="trash-2" size={22} color="#FF3B30" />
+                <Text style={[styles.actionText, { color: "#FF3B30" }]}>Delete</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.cancelButton} onPress={onClose}>
+                <Text style={styles.cancelText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </TouchableWithoutFeedback>
+        </View>
+      </TouchableWithoutFeedback>
     </Modal>
   )
 }
@@ -83,71 +50,47 @@ export default function ActionModal({ visible, onClose, onPreview, onDelete, doc
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    justifyContent: "flex-end",
-  },
-  backdrop: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: "rgba(0, 0, 0, 0.5)",
-  },
-  modalContainer: {
-    backgroundColor: "#fff",
-    borderTopLeftRadius: 20,
-    borderTopRightRadius: 20,
-    padding: 20,
-    paddingBottom: 30,
-    alignItems: "center",
-  },
-  handle: {
-    width: 40,
-    height: 5,
-    backgroundColor: "#E0E0E0",
-    borderRadius: 3,
-    marginBottom: 20,
-  },
-  title: {
-    fontSize: 20,
-    fontFamily: "Inter_600SemiBold",
-    marginBottom: 8,
-  },
-  subtitle: {
-    fontSize: 16,
-    color: "#666",
-    marginBottom: 24,
-    fontFamily: "Inter_400Regular",
-    maxWidth: "80%",
-  },
-  actionsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    width: "100%",
-    marginBottom: 30,
-  },
-  actionButton: {
-    alignItems: "center",
-    width: 100,
-  },
-  iconContainer: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
+    backgroundColor: "rgba(0,0,0,0.5)",
     justifyContent: "center",
     alignItems: "center",
-    marginBottom: 8,
+  },
+  modalContent: {
+    width: "80%",
+    backgroundColor: "#fff",
+    borderRadius: 12,
+    padding: 20,
+    alignItems: "center",
+  },
+  title: {
+    fontSize: 18,
+    fontWeight: "600",
+    marginBottom: 20,
+    textAlign: "center",
+  },
+  actionButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 12,
+    width: "100%",
+    borderBottomWidth: 1,
+    borderBottomColor: "#f0f0f0",
   },
   actionText: {
     fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
+    marginLeft: 12,
+    color: "#007AFF",
   },
   cancelButton: {
-    paddingVertical: 15,
+    marginTop: 16,
+    paddingVertical: 12,
     width: "100%",
     alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "#E0E0E0",
   },
   cancelText: {
-    fontSize: 18,
-    color: "#007AFF",
-    fontFamily: "Inter_600SemiBold",
+    fontSize: 16,
+    color: "#999",
+    fontWeight: "500",
   },
 })
+
+export default ActionModal

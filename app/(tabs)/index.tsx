@@ -1,8 +1,10 @@
 "use client"
 
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl } from "react-native"
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, Platform } from "react-native"
 import { useState, useCallback } from "react"
 import * as FileSystem from "expo-file-system"
+import * as IntentLauncher from "expo-intent-launcher"
+import * as Sharing from "expo-sharing"
 import { useFocusEffect, useRouter } from "expo-router"
 import type { SavedDocument } from "@/types/document"
 import ActionModal from "../components/ActionModal"
@@ -83,11 +85,18 @@ export default function DocumentsScreen() {
             title = parts.slice(0, -1).join("_")
           }
 
+          // Generate a thumbnail from the first page of the PDF
+          // This is a placeholder - in a real app, you'd generate actual thumbnails
+          const thumbnail =
+            documentType === "purchase"
+              ? "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
+              : "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
+
           return {
             id: `pdf-${index}-${Date.now()}`,
             title: title,
             date: date.toISOString().split("T")[0],
-            thumbnail: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300",
+            thumbnail: thumbnail,
             path: documentDir + file,
             isPdf: true,
             documentType,
@@ -120,30 +129,61 @@ export default function DocumentsScreen() {
     loadSavedDocuments()
   }, [])
 
+  // Open document with external PDF viewer
+  const openDocument = async (document: SavedDocument) => {
+    try {
+      if (!document.path) {
+        console.log("No document path available")
+        return
+      }
+
+      console.log("Opening document:", document.path)
+
+      if (Platform.OS === "ios") {
+        // On iOS, use Sharing.shareAsync to open the PDF
+        await Sharing.shareAsync(document.path, {
+          UTI: "com.adobe.pdf",
+          dialogTitle: `Open ${document.title}`,
+        })
+      } else {
+        // On Android, use IntentLauncher to open the PDF
+        const cUri = await FileSystem.getContentUriAsync(document.path)
+        await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
+          data: cUri,
+          flags: 1,
+          type: "application/pdf",
+        })
+      }
+    } catch (error) {
+      console.error("Error opening document:", error)
+    }
+  }
+
+  // Handle long press to show actions
   const handleLongPress = (document: SavedDocument) => {
     setSelectedDocument(document)
     setActionModalVisible(true)
   }
 
-  const previewDocument = () => {
-    if (selectedDocument?.path) {
+  // Share document
+  const shareDocument = async () => {
+    if (!selectedDocument?.path) return
+
+    try {
       setActionModalVisible(false)
-      // Navigate to the PDF viewer screen with the document path
-      router.push({
-        pathname: "/pdf-viewer",
-        params: {
-          uri: selectedDocument.path,
-          title: selectedDocument.title,
-        },
-      })
+      await Sharing.shareAsync(selectedDocument.path)
+    } catch (error) {
+      console.error("Error sharing document:", error)
     }
   }
 
+  // Show delete confirmation
   const showDeleteConfirmation = () => {
     setActionModalVisible(false)
     setDeleteModalVisible(true)
   }
 
+  // Delete document
   const deleteDocument = async () => {
     if (!selectedDocument?.path) return
 
@@ -166,6 +206,7 @@ export default function DocumentsScreen() {
   const renderItem = ({ item }: { item: SavedDocument }) => {
     return (
       <TouchableOpacity
+        onPress={() => openDocument(item)}
         onLongPress={() => handleLongPress(item)}
         delayLongPress={500} // 500ms long press to trigger
         activeOpacity={0.7}
@@ -182,7 +223,7 @@ export default function DocumentsScreen() {
   }
 
   const handleScanPress = () => {
-    router.push("/document-type")
+    router.push("/scan")
   }
 
   return (
@@ -210,7 +251,11 @@ export default function DocumentsScreen() {
           <ActionModal
             visible={actionModalVisible}
             onClose={() => setActionModalVisible(false)}
-            onPreview={previewDocument}
+            onPreview={() => {
+              setActionModalVisible(false)
+              openDocument(selectedDocument)
+            }}
+            onShare={shareDocument}
             onDelete={showDeleteConfirmation}
             documentTitle={selectedDocument.title}
           />
