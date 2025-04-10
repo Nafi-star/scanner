@@ -1,15 +1,16 @@
 "use client"
 
 import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, Platform } from "react-native"
-import { useState, useCallback } from "react"
+import { useState, useCallback, useEffect } from "react"
 import * as FileSystem from "expo-file-system"
 import * as IntentLauncher from "expo-intent-launcher"
 import * as Sharing from "expo-sharing"
 import { useFocusEffect, useRouter } from "expo-router"
+import { Feather } from "@expo/vector-icons"
 import type { SavedDocument } from "@/types/document"
-import ActionModal from "../components/ActionModal"
 import DeleteConfirmModal from "../components/DeleteConfirmModal"
 import DocumentItem from "../components/DocumentItem"
+import AsyncStorage from "@react-native-async-storage/async-storage"
 
 // Mock documents for demonstration
 const MOCK_DOCUMENTS: SavedDocument[] = [
@@ -29,13 +30,45 @@ const MOCK_DOCUMENTS: SavedDocument[] = [
   },
 ]
 
+// Key for storing viewed document IDs
+const VIEWED_DOCUMENTS_KEY = "viewed_documents"
+
 export default function DocumentsScreen() {
   const router = useRouter()
   const [documents, setDocuments] = useState<SavedDocument[]>([])
   const [refreshing, setRefreshing] = useState(false)
   const [selectedDocument, setSelectedDocument] = useState<SavedDocument | null>(null)
-  const [actionModalVisible, setActionModalVisible] = useState(false)
   const [deleteModalVisible, setDeleteModalVisible] = useState(false)
+  const [viewedDocuments, setViewedDocuments] = useState<string[]>([])
+  const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null)
+
+  // Load viewed documents from AsyncStorage
+  const loadViewedDocuments = async () => {
+    try {
+      const storedViewedDocs = await AsyncStorage.getItem(VIEWED_DOCUMENTS_KEY)
+      if (storedViewedDocs) {
+        setViewedDocuments(JSON.parse(storedViewedDocs))
+      }
+    } catch (error) {
+      console.error("Error loading viewed documents:", error)
+    }
+  }
+
+  // Save viewed document to AsyncStorage
+  const saveViewedDocument = async (documentId: string) => {
+    try {
+      const updatedViewedDocs = [...viewedDocuments, documentId]
+      setViewedDocuments(updatedViewedDocs)
+      await AsyncStorage.setItem(VIEWED_DOCUMENTS_KEY, JSON.stringify(updatedViewedDocs))
+    } catch (error) {
+      console.error("Error saving viewed document:", error)
+    }
+  }
+
+  // Load initial data
+  useEffect(() => {
+    loadViewedDocuments()
+  }, [])
 
   const loadSavedDocuments = async () => {
     try {
@@ -80,36 +113,50 @@ export default function DocumentsScreen() {
           }
 
           const parts = title.split("_")
+          let timestamp: number | null = null
+
+          // Try to extract timestamp from filename
           if (parts.length > 1) {
-            // Remove the timestamp part
+            const lastPart = parts[parts.length - 1]
+            if (!isNaN(Number(lastPart))) {
+              timestamp = Number(lastPart)
+            }
+            // Remove the timestamp part from title
             title = parts.slice(0, -1).join("_")
           }
 
-          // Generate a thumbnail from the first page of the PDF
-          // This is a placeholder - in a real app, you'd generate actual thumbnails
+          // Generate a thumbnail based on document type
           const thumbnail =
             documentType === "purchase"
               ? "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
               : "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
 
+          // Create a unique ID that includes the file path
+          const id = `pdf-${file}`
+
+          // Determine if this is a new document
+          const isNew = !viewedDocuments.includes(id)
+
           return {
-            id: `pdf-${index}-${Date.now()}`,
-            title: title,
+            id,
+            title,
             date: date.toISOString().split("T")[0],
-            thumbnail: thumbnail,
+            thumbnail,
             path: documentDir + file,
             isPdf: true,
             documentType,
+            isNew,
+            timestamp: timestamp || fileInfo.modificationTime * 1000,
           }
         }),
       )
 
-      // Sort documents by date (newest first)
+      // Sort documents by timestamp (newest first)
       const sortedDocs = [...savedDocs].sort((a, b) => {
-        return new Date(b.date).getTime() - new Date(a.date).getTime()
+        return b.timestamp - a.timestamp
       })
 
-      setDocuments([...sortedDocs, ...MOCK_DOCUMENTS])
+      setDocuments(sortedDocs)
       setRefreshing(false)
     } catch (error) {
       console.error("Error loading documents:", error)
@@ -122,7 +169,7 @@ export default function DocumentsScreen() {
   useFocusEffect(
     useCallback(() => {
       loadSavedDocuments()
-    }, []),
+    }, [viewedDocuments]),
   )
 
   const onRefresh = useCallback(() => {
@@ -138,6 +185,14 @@ export default function DocumentsScreen() {
       }
 
       console.log("Opening document:", document.path)
+
+      // Mark document as viewed
+      if (document.isNew) {
+        await saveViewedDocument(document.id)
+
+        // Update the document in the list to remove "NEW" badge
+        setDocuments((prevDocs) => prevDocs.map((doc) => (doc.id === document.id ? { ...doc, isNew: false } : doc)))
+      }
 
       if (Platform.OS === "ios") {
         // On iOS, use Sharing.shareAsync to open the PDF
@@ -159,27 +214,27 @@ export default function DocumentsScreen() {
     }
   }
 
-  // Handle long press to show actions
-  const handleLongPress = (document: SavedDocument) => {
-    setSelectedDocument(document)
-    setActionModalVisible(true)
+  // Toggle dropdown menu
+  const toggleDropdown = (documentId: string) => {
+    setActiveDropdownId(activeDropdownId === documentId ? null : documentId)
   }
 
   // Share document
-  const shareDocument = async () => {
-    if (!selectedDocument?.path) return
+  const shareDocument = async (document: SavedDocument) => {
+    if (!document.path) return
 
     try {
-      setActionModalVisible(false)
-      await Sharing.shareAsync(selectedDocument.path)
+      setActiveDropdownId(null)
+      await Sharing.shareAsync(document.path)
     } catch (error) {
       console.error("Error sharing document:", error)
     }
   }
 
   // Show delete confirmation
-  const showDeleteConfirmation = () => {
-    setActionModalVisible(false)
+  const showDeleteConfirmation = (document: SavedDocument) => {
+    setSelectedDocument(document)
+    setActiveDropdownId(null)
     setDeleteModalVisible(true)
   }
 
@@ -205,20 +260,49 @@ export default function DocumentsScreen() {
 
   const renderItem = ({ item }: { item: SavedDocument }) => {
     return (
-      <TouchableOpacity
-        onPress={() => openDocument(item)}
-        onLongPress={() => handleLongPress(item)}
-        delayLongPress={500} // 500ms long press to trigger
-        activeOpacity={0.7}
-      >
-        <DocumentItem
-          title={item.title}
-          date={item.date}
-          thumbnail={item.thumbnail}
-          isPdf={item.isPdf}
-          documentType={item.documentType}
-        />
-      </TouchableOpacity>
+      <View style={styles.documentContainer}>
+        <TouchableOpacity style={styles.documentWrapper} onPress={() => openDocument(item)} activeOpacity={0.7}>
+          <DocumentItem
+            title={item.title}
+            date={item.date}
+            thumbnail={item.thumbnail}
+            isPdf={item.isPdf}
+            documentType={item.documentType}
+            isNew={item.isNew}
+          />
+        </TouchableOpacity>
+
+        <View style={styles.actionsContainer}>
+          <TouchableOpacity style={styles.menuButton} onPress={() => toggleDropdown(item.id)}>
+            <Feather name="more-vertical" size={20} color="#666" />
+          </TouchableOpacity>
+
+          {activeDropdownId === item.id && (
+            <View style={styles.dropdown}>
+              <TouchableOpacity
+                style={styles.dropdownItem}
+                onPress={() => {
+                  setActiveDropdownId(null)
+                  openDocument(item)
+                }}
+              >
+                <Feather name="eye" size={16} color="#007AFF" />
+                <Text style={styles.dropdownText}>Open</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.dropdownItem} onPress={() => shareDocument(item)}>
+                <Feather name="share" size={16} color="#007AFF" />
+                <Text style={styles.dropdownText}>Share</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity style={styles.dropdownItem} onPress={() => showDeleteConfirmation(item)}>
+                <Feather name="trash-2" size={16} color="#FF3B30" />
+                <Text style={[styles.dropdownText, { color: "#FF3B30" }]}>Delete</Text>
+              </TouchableOpacity>
+            </View>
+          )}
+        </View>
+      </View>
     )
   }
 
@@ -247,26 +331,12 @@ export default function DocumentsScreen() {
       )}
 
       {selectedDocument && (
-        <>
-          <ActionModal
-            visible={actionModalVisible}
-            onClose={() => setActionModalVisible(false)}
-            onPreview={() => {
-              setActionModalVisible(false)
-              openDocument(selectedDocument)
-            }}
-            onShare={shareDocument}
-            onDelete={showDeleteConfirmation}
-            documentTitle={selectedDocument.title}
-          />
-
-          <DeleteConfirmModal
-            visible={deleteModalVisible}
-            onClose={() => setDeleteModalVisible(false)}
-            onConfirm={deleteDocument}
-            documentTitle={selectedDocument.title}
-          />
-        </>
+        <DeleteConfirmModal
+          visible={deleteModalVisible}
+          onClose={() => setDeleteModalVisible(false)}
+          onConfirm={deleteDocument}
+          documentTitle={selectedDocument.title}
+        />
       )}
     </View>
   )
@@ -279,6 +349,48 @@ const styles = StyleSheet.create({
   },
   list: {
     padding: 16,
+  },
+  documentContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 12,
+    position: "relative",
+  },
+  documentWrapper: {
+    flex: 1,
+  },
+  actionsContainer: {
+    position: "relative",
+  },
+  menuButton: {
+    padding: 8,
+    borderRadius: 20,
+  },
+  dropdown: {
+    position: "absolute",
+    right: 0,
+    top: 40,
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    padding: 8,
+    width: 120,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 3,
+    zIndex: 10,
+  },
+  dropdownItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+  },
+  dropdownText: {
+    marginLeft: 8,
+    fontSize: 14,
+    color: "#007AFF",
   },
   emptyState: {
     flex: 1,

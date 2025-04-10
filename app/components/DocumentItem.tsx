@@ -1,144 +1,133 @@
-"use client"
-
-import React from "react"
 import { View, Text, StyleSheet, Image } from "react-native"
-import { FileText, ShoppingCart } from "lucide-react-native"
+import { Feather } from "@expo/vector-icons"
 
-type DocumentItemProps = {
+interface DocumentItemProps {
   title: string
   date: string
-  thumbnail?: string
+  thumbnail: string
   isPdf?: boolean
   documentType?: "purchase" | "sale"
+  isNew?: boolean
 }
 
-export default function DocumentItem({ title, date, thumbnail, isPdf, documentType }: DocumentItemProps) {
+const DocumentItem = ({ title, date, thumbnail, isPdf, documentType, isNew }: DocumentItemProps) => {
   return (
-    <View style={styles.documentCard}>
-      {thumbnail ? (
+    <View style={styles.container}>
+      <View style={styles.thumbnailContainer}>
         <Image source={{ uri: thumbnail }} style={styles.thumbnail} />
-      ) : (
-        <View style={styles.thumbnailPlaceholder}>
-          <FileText size={24} color="#999" />
-        </View>
-      )}
-      
-      <View style={styles.documentInfo}>
-        <Text style={styles.documentTitle}>{title}</Text>
-        <Text style={styles.documentDate}>{date}</Text>
-        
-        <View style={styles.badgeContainer}>
-          {isPdf && (
-            <View style={styles.pdfBadge}>
-              <Text style={styles.pdfBadgeText}>PDF</Text>
-            </View>
-          )}
-          
-          {documentType && (
-            <View style={[
-              styles.typeBadge, 
-              documentType === "purchase" ? styles.purchaseBadge : styles.saleBadge
-            ]}>
-              {documentType === "purchase" ? (
-                <ShoppingCart size={10} color="#fff" style={styles.badgeIcon} />
-              ) : (
-                <FileText size={10} color="#fff" style={styles.badgeIcon} />
-              )}
-              <Text style={styles.typeBadgeText}>
-                {documentType === "purchase" ? "Purchase" : "Sale"}
-              </Text>
+        {isPdf && (
+          <View style={styles.pdfBadge}>
+            <Text style={styles.pdfText}>PDF</Text>
+          </View>
+        )}
+      </View>
+
+      <View style={styles.content}>
+        <View style={styles.titleRow}>
+          <Text style={styles.title} numberOfLines={1}>
+            {title}
+          </Text>
+          {isNew && (
+            <View style={styles.newBadge}>
+              <Text style={styles.newText}>NEW</Text>
             </View>
           )}
         </View>
+
+        <Text style={styles.date}>{date}</Text>
+
+        {documentType && (
+          <View style={styles.typeContainer}>
+            <Feather
+              name={documentType === "purchase" ? "arrow-down-left" : "arrow-up-right"}
+              size={12}
+              color={documentType === "purchase" ? "#5856D6" : "#FF9500"}
+            />
+            <Text style={[styles.typeText, { color: documentType === "purchase" ? "#5856D6" : "#FF9500" }]}>
+              {documentType === "purchase" ? "Purchase" : "Sale"}
+            </Text>
+          </View>
+        )}
       </View>
     </View>
   )
 }
 
 const styles = StyleSheet.create({
-  documentCard: {
+  container: {
     flexDirection: "row",
     backgroundColor: "#fff",
     borderRadius: 12,
     padding: 12,
-    marginBottom: 12,
-    alignItems: "center",
     shadowColor: "#000",
-    shadowOffset: {
-      width: 0,
-      height: 2,
-    },
+    shadowOffset: { width: 0, height: 1 },
     shadowOpacity: 0.1,
-    shadowRadius: 3,
-    elevation: 3,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  thumbnailContainer: {
+    position: "relative",
+    marginRight: 12,
   },
   thumbnail: {
     width: 60,
-    height: 60,
-    borderRadius: 8,
-    marginRight: 12,
-  },
-  thumbnailPlaceholder: {
-    width: 60,
-    height: 60,
-    borderRadius: 8,
-    marginRight: 12,
-    backgroundColor: "#f5f5f5",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  documentInfo: {
-    flex: 1,
-  },
-  documentTitle: {
-    fontSize: 16,
-    fontFamily: "Inter_600SemiBold",
-    marginBottom: 4,
-  },
-  documentDate: {
-    fontSize: 14,
-    color: "#666",
-    fontFamily: "Inter_400Regular",
-  },
-  badgeContainer: {
-    flexDirection: "row",
-    marginTop: 4,
-    gap: 8,
+    height: 80,
+    borderRadius: 6,
   },
   pdfBadge: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#007AFF",
-    paddingHorizontal: 8,
+    position: "absolute",
+    bottom: 0,
+    right: 0,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    alignSelf: "flex-start",
   },
-  pdfBadgeText: {
+  pdfText: {
     color: "#fff",
     fontSize: 10,
-    fontFamily: "Inter_600SemiBold",
+    fontWeight: "bold",
   },
-  typeBadge: {
+  content: {
+    flex: 1,
+    justifyContent: "center",
+  },
+  titleRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
+    marginBottom: 4,
+  },
+  title: {
+    fontSize: 16,
+    fontWeight: "600",
+    flex: 1,
+  },
+  date: {
+    fontSize: 14,
+    color: "#666",
+    marginBottom: 6,
+  },
+  typeContainer: {
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  typeText: {
+    fontSize: 12,
+    marginLeft: 4,
+    fontWeight: "500",
+  },
+  newBadge: {
+    backgroundColor: "#FF3B30",
+    paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 4,
-    alignSelf: "flex-start",
+    marginLeft: 8,
   },
-  purchaseBadge: {
-    backgroundColor: "#007AFF",
-  },
-  saleBadge: {
-    backgroundColor: "#34C759",
-  },
-  typeBadgeText: {
+  newText: {
     color: "#fff",
     fontSize: 10,
-    fontFamily: "Inter_600SemiBold",
-  },
-  badgeIcon: {
-    marginRight: 4,
+    fontWeight: "bold",
   },
 })
+
+export default DocumentItem

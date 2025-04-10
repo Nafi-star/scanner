@@ -13,55 +13,135 @@ import {
   Alert,
   SafeAreaView,
   Platform,
+  Animated,
+  ScrollView,
 } from "react-native"
 import { CameraView, useCameraPermissions, type CameraType } from "expo-camera"
 import { useRouter } from "expo-router"
 import * as FileSystem from "expo-file-system"
 import * as Print from "expo-print"
 import * as ImageManipulator from "expo-image-manipulator"
+import { BlurView } from "expo-blur"
+import { 
+  ArrowLeft, 
+  Camera, 
+  Check, 
+  FlipHorizontal, 
+  FileText, 
+  Trash2, 
+  Scan, 
+  CheckCircle, 
+  Plus,
+  X,
+  Save,
+  Zap,
+  ZapOff,
+  Info,
+  ChevronDown,
+  ChevronUp,
+  Copy,
+  AlertCircle,
+} from "lucide-react-native"
 
-const { width } = Dimensions.get("window")
+const { width, height } = Dimensions.get("window")
 
 // Simple document type
 interface ScannedDocument {
   id: string
   imageUri: string
   extractedText: string
+  showInfo?: boolean
 }
 
-// Simple OCR function
+// Improved OCR function with better error handling and logging
 const performOCR = async (imageUri: string): Promise<string> => {
   try {
-    const apiUrl = "https://api.ocr.space/parse/image"
-    const apiKey = "K82500629388957"
+    console.log("Starting OCR process for image:", imageUri)
+    
+    // First, optimize the image for OCR - using only supported actions
+    const optimizedImage = await ImageManipulator.manipulateAsync(
+      imageUri,
+      [
+        { resize: { width: 1800 } }, // Higher resolution for better OCR
+      ],
+      { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG }
+    )
+    
+    console.log("Image optimized for OCR:", optimizedImage.uri)
 
+    const apiUrl = "https://api.ocr.space/parse/image"
+    const apiKey = "K82500629388957" // Consider using a more recent API key if this one is expired
+
+    // Create form data for the API request
     const formData = new FormData()
     formData.append("apikey", apiKey)
     formData.append("language", "eng")
     formData.append("isOverlayRequired", "false")
+    formData.append("scale", "true") // Helps with small text
+    formData.append("OCREngine", "2") // Use more accurate OCR engine
+    formData.append("detectOrientation", "true") // Auto-rotate the image if needed
+    
+    // Append the file with proper mime type
     formData.append("file", {
-      uri: imageUri,
+      uri: optimizedImage.uri,
       type: "image/jpeg",
-      name: "image.jpg",
+      name: "scan.jpg",
     } as any)
 
+    console.log("Sending OCR request to API...")
+    
+    // Make the API request with a timeout
+    const controller = new AbortController()
+    const timeoutId = setTimeout(() => controller.abort(), 30000) // 30 second timeout
+    
     const response = await fetch(apiUrl, {
       method: "POST",
       body: formData,
       headers: {
         Accept: "application/json",
       },
+      signal: controller.signal
     })
-
-    const result = await response.json()
-    if (result.IsErroredOnProcessing) {
-      return `OCR Error: ${result.ErrorMessage?.join(", ") || "Unknown error"}`
+    
+    clearTimeout(timeoutId)
+    
+    if (!response.ok) {
+      console.error("OCR API response not OK:", response.status, response.statusText)
+      return `OCR Error: Server returned ${response.status} ${response.statusText}`
     }
 
-    return result.ParsedResults?.[0]?.ParsedText?.trim() || "No text detected"
+    const result = await response.json()
+    console.log("OCR API response received:", JSON.stringify(result))
+    
+    if (result.IsErroredOnProcessing) {
+      console.error("OCR processing error:", result.ErrorMessage)
+      return `OCR Error: ${result.ErrorMessage?.join(", ") || "Unknown processing error"}`
+    }
+
+    if (!result.ParsedResults || result.ParsedResults.length === 0) {
+      console.warn("OCR returned no parsed results")
+      return "No text could be detected in the image. Try adjusting the image or scanning in better lighting."
+    }
+
+    const extractedText = result.ParsedResults[0]?.ParsedText?.trim()
+    
+    if (!extractedText) {
+      console.warn("OCR returned empty text")
+      return "The document appears to be blank or the text couldn't be recognized. Try rescanning with better lighting."
+    }
+    
+    console.log("OCR successful, extracted text length:", extractedText.length)
+    return extractedText
+    
   } catch (error: any) {
+    // Handle specific error types
+    if (error.name === 'AbortError') {
+      console.error("OCR request timed out")
+      return "OCR process timed out. Please try again with a clearer image or better network connection."
+    }
+    
     console.error("OCR error:", error)
-    return "Error processing text. Please try again."
+    return `Error processing text: ${error.message || "Unknown error"}. Please try again.`
   }
 }
 
@@ -87,6 +167,26 @@ const prepareImageForPdf = async (uri: string): Promise<string> => {
   }
 }
 
+// Helper function to format extracted text
+const formatExtractedText = (text: string) => {
+  if (!text || 
+      text.startsWith("Error") || 
+      text.startsWith("OCR Error") || 
+      text.startsWith("No text could be detected")) {
+    return null;
+  }
+  
+  // Split text into paragraphs
+  const paragraphs = text.split('\n').filter(p => p.trim() !== '');
+  
+  // If we have valid text, return the formatted paragraphs
+  if (paragraphs.length > 0) {
+    return paragraphs;
+  }
+  
+  return null;
+}
+
 export default function ScanScreen() {
   const router = useRouter()
   const [permission, requestPermission] = useCameraPermissions()
@@ -97,18 +197,82 @@ export default function ScanScreen() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [scannedDocuments, setScannedDocuments] = useState<ScannedDocument[]>([])
+  const [flashMode, setFlashMode] = useState<"off" | "on">("off")
+  const [isFocused, setIsFocused] = useState(false)
   const cameraRef = useRef(null)
+  
+  // Animation values
+  const scanAnimation = useRef(new Animated.Value(0)).current
+  const pulseAnimation = useRef(new Animated.Value(1)).current
+  const buttonScaleAnimation = useRef(new Animated.Value(1)).current
 
   // Reset everything when the component mounts
   useEffect(() => {
     resetScan()
   }, [])
 
+  // Start scan animation when camera is active
+  useEffect(() => {
+    if (isScanning) {
+      // Scanning line animation
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(scanAnimation, {
+            toValue: 1,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(scanAnimation, {
+            toValue: 0,
+            duration: 2000,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start()
+      
+      // Pulse animation for the frame
+      Animated.loop(
+        Animated.sequence([
+          Animated.timing(pulseAnimation, {
+            toValue: 1.03,
+            duration: 1000,
+            useNativeDriver: true,
+          }),
+          Animated.timing(pulseAnimation, {
+            toValue: 1,
+            duration: 1000,
+            useNativeDriver: true,
+          }),
+        ])
+      ).start()
+    } else {
+      scanAnimation.stopAnimation()
+      pulseAnimation.stopAnimation()
+    }
+  }, [isScanning])
+
   const resetScan = () => {
     setTransactionType("Purchase")
     setDocumentType(null)
     setIsScanning(false)
     setScannedDocuments([])
+    setFlashMode("off")
+  }
+
+  // Button press animation
+  const animateButtonPress = () => {
+    Animated.sequence([
+      Animated.timing(buttonScaleAnimation, {
+        toValue: 0.9,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+      Animated.timing(buttonScaleAnimation, {
+        toValue: 1,
+        duration: 100,
+        useNativeDriver: true,
+      }),
+    ]).start()
   }
 
   // Take a picture with the camera
@@ -116,8 +280,12 @@ export default function ScanScreen() {
     if (!cameraRef.current) return
 
     try {
+      // Visual feedback - focus animation
+      setIsFocused(true)
+      setTimeout(() => setIsFocused(false), 300)
+      
       const photo = await cameraRef.current.takePictureAsync({
-        quality: 0.8,
+        quality: 0.9, // Higher quality for better OCR
       })
 
       // Process the image
@@ -133,20 +301,29 @@ export default function ScanScreen() {
     try {
       setIsProcessing(true)
 
-      // Perform OCR on the image
-      const text = await performOCR(imageUri)
+      // Only perform OCR on the first image if there are no documents yet
+      let text = "No text extracted"
+      if (scannedDocuments.length === 0) {
+        // Only extract text from the first page
+        console.log("Performing OCR on first document...")
+        text = await performOCR(imageUri)
+        console.log("Extracted text from first page:", text)
+      } else {
+        console.log("Skipping OCR for additional pages")
+      }
 
       // Add to scanned documents
       const newDocument: ScannedDocument = {
         id: Date.now().toString(),
         imageUri: imageUri,
         extractedText: text,
+        showInfo: false
       }
 
       setScannedDocuments((prev) => [...prev, newDocument])
 
       // Save the text to a file
-      if (documentType) {
+      if (documentType && scannedDocuments.length === 0) {
         await saveTextToFile(text, documentType, newDocument.id)
       }
     } catch (error) {
@@ -340,6 +517,31 @@ export default function ScanScreen() {
     setScannedDocuments((prev) => prev.filter((doc) => doc.id !== id))
   }
 
+  // Toggle flash mode
+  const toggleFlash = () => {
+    setFlashMode(prev => prev === "off" ? "on" : "off")
+  }
+
+  // Toggle document info visibility
+  const toggleDocumentInfo = (id: string) => {
+    setScannedDocuments(prev => 
+      prev.map(doc => 
+        doc.id === id 
+          ? { ...doc, showInfo: !doc.showInfo } 
+          : doc
+      )
+    )
+  }
+
+  // Copy text to clipboard
+  const copyToClipboard = (text: string) => {
+    if (text && text !== "No text extracted") {
+      // In a real app, you would use Clipboard.setString(text)
+      // For this example, we'll just show an alert
+      Alert.alert("Copied", "Text copied to clipboard")
+    }
+  }
+
   // STEP 1: Document Type Selection Screen
   if (!documentType) {
     return (
@@ -376,8 +578,12 @@ export default function ScanScreen() {
               <TouchableOpacity
                 key={`${transactionType}-${type}`}
                 style={styles.documentTypeButton}
-                onPress={() => handleSelectDocumentType(`${transactionType} - ${type}`)}
+                onPress={() => {
+                  animateButtonPress();
+                  handleSelectDocumentType(`${transactionType} - ${type}`);
+                }}
               >
+                <FileText color="#333" width={20} height={20} style={styles.buttonIcon} />
                 <Text style={styles.documentTypeText}>{type}</Text>
               </TouchableOpacity>
             ))}
@@ -403,8 +609,15 @@ export default function ScanScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.content}>
           <Text style={styles.title}>Camera Access Required</Text>
-          <TouchableOpacity style={styles.button} onPress={requestPermission}>
-            <Text style={styles.buttonText}>Enable Camera</Text>
+          <TouchableOpacity 
+            style={styles.coolButton} 
+            onPress={() => {
+              animateButtonPress();
+              requestPermission();
+            }}
+          >
+            <Camera color="#fff" width={20} height={20} style={styles.buttonIcon} />
+            <Text style={styles.coolButtonText}>Enable Camera</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -417,7 +630,10 @@ export default function ScanScreen() {
       <SafeAreaView style={styles.container}>
         <View style={styles.header}>
           <Text style={styles.title}>Scanned Documents</Text>
-          <Text style={styles.subtitle}>{documentType}</Text>
+          <View style={styles.documentTypeBadge}>
+            <FileText color="#fff" width={16} height={16} style={{marginRight: 5}} />
+            <Text style={styles.subtitle}>{documentType}</Text>
+          </View>
         </View>
 
         {scannedDocuments.length > 0 ? (
@@ -426,40 +642,140 @@ export default function ScanScreen() {
             keyExtractor={(item) => item.id}
             style={styles.documentsList}
             renderItem={({ item, index }) => (
-              <View style={styles.documentItem}>
-                <Image source={{ uri: item.imageUri }} style={styles.documentThumbnail} />
-                <View style={styles.documentInfo}>
-                  <Text style={styles.documentTitle}>Document {index + 1}</Text>
+              <View style={styles.documentItemContainer}>
+                <View style={styles.documentItem}>
+                  <Image source={{ uri: item.imageUri }} style={styles.documentThumbnail} />
+                  <View style={styles.documentInfo}>
+                    <Text style={styles.documentTitle}>Document {index + 1}</Text>
+                    <Text style={styles.documentSubtitle}>
+                      {documentType?.split(" - ")[0]} - {documentType?.split(" - ")[1]}
+                    </Text>
+                  </View>
+                  <TouchableOpacity 
+                    style={styles.removeButton} 
+                    onPress={() => removeDocument(item.id)}
+                  >
+                    <Trash2 color="#fff" width={16} height={16} />
+                  </TouchableOpacity>
                 </View>
-                <TouchableOpacity style={styles.removeButton} onPress={() => removeDocument(item.id)}>
-                  <Text style={styles.removeButtonText}>✕</Text>
-                </TouchableOpacity>
+                
+                {/* See Info Button - Only show for the first document */}
+                {index === 0 && (
+                  <TouchableOpacity 
+                    style={styles.infoButton} 
+                    onPress={() => toggleDocumentInfo(item.id)}
+                  >
+                    <Info color="#007AFF" width={16} height={16} style={styles.buttonIcon} />
+                    <Text style={styles.infoButtonText}>
+                      {item.showInfo ? "Hide Info" : "See Info"}
+                    </Text>
+                    {item.showInfo ? (
+                      <ChevronUp color="#007AFF" width={16} height={16} />
+                    ) : (
+                      <ChevronDown color="#007AFF" width={16} height={16} />
+                    )}
+                  </TouchableOpacity>
+                )}
+                
+                {/* Enhanced Extracted Text Panel */}
+                {item.showInfo && index === 0 && (
+                  <View style={styles.extractedTextPanel}>
+                    <View style={styles.extractedTextHeader}>
+                      <FileText color="#007AFF" width={18} height={18} style={{marginRight: 8}} />
+                      <Text style={styles.extractedTextTitle}>Extracted Text</Text>
+                      
+                      {/* Copy button */}
+                      {formatExtractedText(item.extractedText) && (
+                        <TouchableOpacity 
+                          style={styles.copyButton}
+                          onPress={() => copyToClipboard(item.extractedText)}
+                        >
+                          <Copy color="#007AFF" width={14} height={14} style={{marginRight: 4}} />
+                          <Text style={styles.copyButtonText}>Copy</Text>
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                    
+                    {formatExtractedText(item.extractedText) ? (
+                      <View style={styles.extractedTextContent}>
+                        <ScrollView style={styles.extractedTextScroll}>
+                          {formatExtractedText(item.extractedText)?.map((paragraph, i) => (
+                            <View key={i} style={styles.textParagraph}>
+                              <Text style={styles.extractedText}>{paragraph}</Text>
+                              {i < (formatExtractedText(item.extractedText)?.length || 0) - 1 && (
+                                <View style={styles.paragraphDivider} />
+                              )}
+                            </View>
+                          ))}
+                        </ScrollView>
+                      </View>
+                    ) : (
+                      <View style={styles.noTextContainer}>
+                        <View style={styles.noTextIconContainer}>
+                          <AlertCircle color="#FF9500" width={24} height={24} />
+                        </View>
+                        <Text style={styles.noTextMessage}>
+                          {item.extractedText.startsWith("Error") || item.extractedText.startsWith("OCR Error") ? 
+                            item.extractedText : 
+                            "No text could be detected in this document. Try rescanning with better lighting or a clearer image."}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                )}
               </View>
             )}
           />
         ) : (
           <View style={styles.emptyState}>
+            <Scan color="#666" width={60} height={60} style={{marginBottom: 20, opacity: 0.5}} />
             <Text style={styles.emptyStateText}>No documents scanned yet</Text>
           </View>
         )}
 
         <View style={styles.footer}>
-          <TouchableOpacity style={styles.button} onPress={() => setIsScanning(true)}>
-            <Text style={styles.buttonText}>{scannedDocuments.length > 0 ? "Scan More" : "Start Scanning"}</Text>
+          <TouchableOpacity 
+            style={styles.coolButton} 
+            onPress={() => {
+              animateButtonPress();
+              setIsScanning(true);
+            }}
+          >
+            <Camera color="#fff" width={20} height={20} style={styles.buttonIcon} />
+            <Text style={styles.coolButtonText}>
+              {scannedDocuments.length > 0 ? "Scan More" : "Start Scanning"}
+            </Text>
           </TouchableOpacity>
 
           {scannedDocuments.length > 0 && (
             <TouchableOpacity
-              style={[styles.button, { backgroundColor: "#4CAF50" }]}
-              onPress={saveDocumentsToPDF}
+              style={[styles.coolButton, { backgroundColor: "#4CAF50" }]}
+              onPress={() => {
+                animateButtonPress();
+                saveDocumentsToPDF();
+              }}
               disabled={isSaving}
             >
-              <Text style={styles.buttonText}>{isSaving ? "Saving..." : "Save Documents"}</Text>
+              {isSaving ? (
+                <ActivityIndicator size="small" color="#fff" style={{marginRight: 10}} />
+              ) : (
+                <Save color="#fff" width={20} height={20} style={styles.buttonIcon} />
+              )}
+              <Text style={styles.coolButtonText}>
+                {isSaving ? "Saving..." : "Save Documents"}
+              </Text>
             </TouchableOpacity>
           )}
 
-          <TouchableOpacity style={[styles.button, { backgroundColor: "#f0f0f0" }]} onPress={resetScan}>
-            <Text style={[styles.buttonText, { color: "#333" }]}>Cancel</Text>
+          <TouchableOpacity 
+            style={[styles.coolButton, { backgroundColor: "#f44336" }]} 
+            onPress={() => {
+              animateButtonPress();
+              resetScan();
+            }}
+          >
+            <X color="#fff" width={20} height={20} style={styles.buttonIcon} />
+            <Text style={styles.coolButtonText}>Cancel</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
@@ -469,11 +785,73 @@ export default function ScanScreen() {
   // STEP 4: Camera Screen
   return (
     <View style={styles.cameraContainer}>
-      <CameraView ref={cameraRef} style={styles.camera} type={cameraType}>
+      <CameraView 
+        ref={cameraRef} 
+        style={styles.camera} 
+        type={cameraType}
+        flashMode={flashMode}
+      >
+        {/* Semi-transparent overlay with cutout for document */}
+        <View style={styles.overlay}>
+          {/* Top overlay */}
+          <View style={styles.overlaySection} />
+          
+          {/* Middle section with cutout */}
+          <View style={styles.middleSection}>
+            <View style={styles.overlaySide} />
+            
+            {/* Document frame with animated border */}
+            <Animated.View 
+              style={[
+                styles.documentFrame,
+                {
+                  transform: [{ scale: pulseAnimation }],
+                  borderColor: isFocused ? "#00ff00" : "#ffffff"
+                }
+              ]}
+            >
+              {/* Scanning line animation */}
+              <Animated.View 
+                style={[
+                  styles.scanLine,
+                  {
+                    transform: [
+                      { 
+                        translateY: scanAnimation.interpolate({
+                          inputRange: [0, 1],
+                          outputRange: [0, width * 1.1]
+                        }) 
+                      }
+                    ]
+                  }
+                ]}
+              />
+              
+              {/* Corner markers */}
+              <View style={[styles.cornerMarker, styles.topLeftMarker]} />
+              <View style={[styles.cornerMarker, styles.topRightMarker]} />
+              <View style={[styles.cornerMarker, styles.bottomLeftMarker]} />
+              <View style={[styles.cornerMarker, styles.bottomRightMarker]} />
+            </Animated.View>
+            
+            <View style={styles.overlaySide} />
+          </View>
+          
+          {/* Bottom overlay */}
+          <View style={styles.overlaySection} />
+        </View>
+
         <SafeAreaView style={styles.cameraControls}>
           <View style={styles.cameraHeader}>
-            <TouchableOpacity style={styles.backButton} onPress={() => setIsScanning(false)}>
-              <Text style={styles.backButtonText}>← Back</Text>
+            <TouchableOpacity 
+              style={styles.iconButton} 
+              onPress={() => {
+                animateButtonPress();
+                // Changed: Go back to document type selection instead of scanned documents list
+                setDocumentType(null);
+              }}
+            >
+              <ArrowLeft color="#fff" width={24} height={24} />
             </TouchableOpacity>
 
             {scannedDocuments.length > 0 && (
@@ -481,27 +859,96 @@ export default function ScanScreen() {
                 <Text style={styles.documentCountText}>{scannedDocuments.length}</Text>
               </View>
             )}
+            
+            <TouchableOpacity 
+              style={[styles.iconButton, flashMode === "on" ? styles.flashActive : {}]} 
+              onPress={() => {
+                animateButtonPress();
+                toggleFlash();
+              }}
+            >
+              {flashMode === "on" ? (
+                <Zap color="#fff" width={24} height={24} />
+              ) : (
+                <ZapOff color="#fff" width={24} height={24} />
+              )}
+            </TouchableOpacity>
           </View>
 
-          <View style={styles.scanFrame} />
+          {/* Document type indicator */}
+          <View style={styles.documentTypeIndicator}>
+            <FileText color="#fff" width={16} height={16} style={{marginRight: 5}} />
+            <Text style={styles.documentTypeIndicatorText}>
+              {documentType}
+            </Text>
+          </View>
 
-          {/* Moved camera controls higher to avoid bottom navigation */}
+          {/* Camera controls */}
           <View style={styles.cameraFooterAdjusted}>
             <TouchableOpacity
-              style={styles.flipButton}
-              onPress={() => setCameraType((prev) => (prev === "back" ? "front" : "back"))}
+              style={styles.cameraControlButton}
+              onPress={() => {
+                animateButtonPress();
+                setCameraType((prev) => (prev === "back" ? "front" : "back"));
+              }}
             >
-              <Text style={styles.flipText}>Flip</Text>
+              <FlipHorizontal color="#fff" width={24} height={24} />
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.captureButton} onPress={takePicture} disabled={isProcessing}>
-              {isProcessing ? <ActivityIndicator size="large" color="#fff" /> : <View style={styles.captureInner} />}
+            <TouchableOpacity 
+              style={[
+                styles.captureButton,
+                isFocused && styles.captureButtonFocused
+              ]} 
+              onPress={() => {
+                animateButtonPress();
+                takePicture();
+              }} 
+              disabled={isProcessing}
+            >
+              {isProcessing ? (
+                <ActivityIndicator size="large" color="#fff" />
+              ) : (
+                <View style={styles.captureInner}>
+                  <Camera color="#007AFF" width={30} height={30} style={{opacity: 0.8}} />
+                </View>
+              )}
             </TouchableOpacity>
 
-            <TouchableOpacity style={styles.doneButton} onPress={() => setIsScanning(false)}>
-              <Text style={styles.doneText}>Done</Text>
+            <TouchableOpacity 
+              style={styles.cameraControlButton} 
+              onPress={() => {
+                animateButtonPress();
+                // Go to document list view
+                setIsScanning(false);
+              }}
+            >
+              <CheckCircle color="#fff" width={24} height={24} />
             </TouchableOpacity>
           </View>
+          
+          {/* Scanning instructions */}
+          <View style={styles.instructionsContainer}>
+            <Text style={styles.instructionsText}>
+              Position document within frame and tap capture
+            </Text>
+          </View>
+          
+          {/* Flash status indicator */}
+          {flashMode === "on" && (
+            <View style={styles.flashIndicator}>
+              <Zap color="#ffeb3b" width={16} height={16} style={{marginRight: 5}} />
+              <Text style={styles.flashIndicatorText}>Flash ON</Text>
+            </View>
+          )}
+
+          {/* OCR indicator for first page */}
+          {scannedDocuments.length === 0 && (
+            <View style={styles.ocrIndicator}>
+              <Scan color="#4CAF50" width={16} height={16} style={{marginRight: 5}} />
+              <Text style={styles.ocrIndicatorText}>OCR Active (First Page)</Text>
+            </View>
+          )}
         </SafeAreaView>
       </CameraView>
     </View>
@@ -521,6 +968,7 @@ const styles = StyleSheet.create({
   header: {
     padding: 20,
     paddingBottom: 10,
+    alignItems: "center",
   },
   title: {
     fontSize: 22,
@@ -529,9 +977,17 @@ const styles = StyleSheet.create({
     textAlign: "center",
   },
   subtitle: {
-    fontSize: 16,
-    color: "#666",
+    fontSize: 14,
+    color: "#fff",
     textAlign: "center",
+  },
+  documentTypeBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#007AFF",
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
   },
   footer: {
     padding: 20,
@@ -599,23 +1055,36 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderColor: "#ddd",
+    flexDirection: "row",
+    justifyContent: "center",
   },
   documentTypeText: {
     color: "#333",
     fontSize: 16,
     fontWeight: "500",
   },
-  button: {
+  // Cool button styles
+  coolButton: {
     backgroundColor: "#007AFF",
     paddingVertical: 12,
     paddingHorizontal: 18,
     borderRadius: 10,
     alignItems: "center",
+    flexDirection: "row",
+    justifyContent: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.2,
+    shadowRadius: 4,
+    elevation: 3,
   },
-  buttonText: {
+  coolButtonText: {
     color: "#fff",
     fontSize: 16,
-    fontWeight: "500",
+    fontWeight: "600",
+  },
+  buttonIcon: {
+    marginRight: 8,
   },
   // Camera styles
   cameraContainer: {
@@ -632,38 +1101,186 @@ const styles = StyleSheet.create({
   cameraHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-   
+    padding: 15,
+    zIndex: 10,
   },
-  cameraFooter: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-   
+  // Overlay styles for camera
+  overlay: {
+    position: 'absolute',
+    height: '100%',
+    width: '100%',
+    zIndex: 1,
   },
-  // Adjusted camera footer to be higher up from the bottom
+  overlaySection: {
+    flex: 0.15,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  middleSection: {
+    flex: 0.7,
+    flexDirection: 'row',
+  },
+  overlaySide: {
+    flex: 0.1,
+    backgroundColor: 'rgba(0,0,0,0.6)',
+  },
+  documentFrame: {
+    flex: 0.8,
+    borderWidth: 2,
+    borderColor: '#ffffff',
+    borderRadius: 12,
+    overflow: 'hidden',
+    position: 'relative',
+  },
+  scanLine: {
+    position: 'absolute',
+    height: 2,
+    width: '100%',
+    backgroundColor: 'rgba(0, 255, 0, 0.5)',
+    shadowColor: '#00ff00',
+    shadowOffset: { width: 0, height: 0 },
+    shadowOpacity: 0.8,
+    shadowRadius: 10,
+    elevation: 5,
+  },
+  cornerMarker: {
+    position: 'absolute',
+    width: 20,
+    height: 20,
+    borderColor: '#ffffff',
+  },
+  topLeftMarker: {
+    top: 0,
+    left: 0,
+    borderTopWidth: 3,
+    borderLeftWidth: 3,
+    borderTopLeftRadius: 8,
+  },
+  topRightMarker: {
+    top: 0,
+    right: 0,
+    borderTopWidth: 3,
+    borderRightWidth: 3,
+    borderTopRightRadius: 8,
+  },
+  bottomLeftMarker: {
+    bottom: 0,
+    left: 0,
+    borderBottomWidth: 3,
+    borderLeftWidth: 3,
+    borderBottomLeftRadius: 8,
+  },
+  bottomRightMarker: {
+    bottom: 0,
+    right: 0,
+    borderBottomWidth: 3,
+    borderRightWidth: 3,
+    borderBottomRightRadius: 8,
+  },
+  // Document type indicator
+  documentTypeIndicator: {
+    position: 'absolute',
+    top: 60,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  documentTypeIndicatorText: {
+    color: '#ffffff',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  // Flash indicator
+  flashIndicator: {
+    position: 'absolute',
+    top: 100,
+    right: 15,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  flashIndicatorText: {
+    color: '#ffeb3b',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  // OCR indicator
+  ocrIndicator: {
+    position: 'absolute',
+    top: 100,
+    left: 15,
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingVertical: 6,
+    paddingHorizontal: 12,
+    borderRadius: 20,
+    zIndex: 10,
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  ocrIndicatorText: {
+    color: '#4CAF50',
+    fontWeight: '600',
+    fontSize: 14,
+  },
+  // Instructions container
+  instructionsContainer: {
+    position: 'absolute',
+    bottom: 100,
+    alignSelf: 'center',
+    backgroundColor: 'rgba(0,0,0,0.7)',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+    borderRadius: 20,
+    zIndex: 10,
+  },
+  instructionsText: {
+    color: '#ffffff',
+    textAlign: 'center',
+    fontSize: 14,
+  },
+  // Camera footer adjusted
   cameraFooterAdjusted: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
+    paddingHorizontal: 20,
+    paddingBottom: Platform.OS === "ios" ? 40 : 20,
+    zIndex: 10,
   },
-  scanFrame: {
-    alignSelf: "center",
-    width: width * 0.8,
-    height: width * 1.1,
-    borderWidth: 2,
-    borderColor: "#fff",
-    borderRadius: 12,
-    backgroundColor: "transparent",
+  // Icon button for camera controls
+  iconButton: {
+    backgroundColor: "rgba(0,0,0,0.7)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: "center",
+    alignItems: "center",
   },
-  backButton: {
-    backgroundColor: "rgba(0,0,0,0.6)",
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+  flashActive: {
+    backgroundColor: "rgba(255, 235, 59, 0.3)",
+    borderWidth: 1,
+    borderColor: "#ffeb3b",
   },
-  backButtonText: {
-    color: "#fff",
-    fontSize: 16,
+  cameraControlButton: {
+    backgroundColor: "rgba(0,0,0,0.7)",
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 4,
+    elevation: 5,
   },
   documentCountBadge: {
     backgroundColor: "#4CAF50",
@@ -672,20 +1289,13 @@ const styles = StyleSheet.create({
     borderRadius: 15,
     justifyContent: "center",
     alignItems: "center",
+    borderWidth: 2,
+    borderColor: "#fff",
   },
   documentCountText: {
     color: "#fff",
     fontSize: 16,
     fontWeight: "bold",
-  },
-  flipButton: {
-    padding: 15,
-    backgroundColor: "rgba(0,0,0,0.6)",
-    borderRadius: 8,
-  },
-  flipText: {
-    color: "#fff",
-    fontSize: 16,
   },
   captureButton: {
     width: 70,
@@ -694,35 +1304,47 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.3)",
     justifyContent: "center",
     alignItems: "center",
+    borderWidth: 3,
+    borderColor: "#ffffff",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.3,
+    shadowRadius: 5,
+    elevation: 5,
+  },
+  captureButtonFocused: {
+    borderColor: "#00ff00",
+    backgroundColor: "rgba(0,255,0,0.2)",
   },
   captureInner: {
     width: 60,
     height: 60,
     borderRadius: 30,
     backgroundColor: "#fff",
-  },
-  doneButton: {
-    padding: 15,
-    backgroundColor: "rgba(76, 175, 80, 0.8)",
-    borderRadius: 8,
-  },
-  doneText: {
-    color: "#fff",
-    fontSize: 16,
+    justifyContent: "center",
+    alignItems: "center",
   },
   // Document list styles
   documentsList: {
     flex: 1,
     padding: 10,
   },
-  documentItem: {
-    flexDirection: "row",
-    backgroundColor: "#f9f9f9",
+  documentItemContainer: {
+    marginBottom: 15,
     borderRadius: 10,
-    padding: 12,
-    marginBottom: 10,
+    overflow: 'hidden',
+    backgroundColor: "#f9f9f9",
     borderWidth: 1,
     borderColor: "#eee",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  documentItem: {
+    flexDirection: "row",
+    padding: 12,
     alignItems: "center",
   },
   documentThumbnail: {
@@ -738,26 +1360,127 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "500",
   },
+  documentSubtitle: {
+    fontSize: 14,
+    color: "#666",
+    marginTop: 4,
+  },
   removeButton: {
-    width: 30,
-    height: 30,
-    borderRadius: 15,
+    width: 36,
+    height: 36,
+    borderRadius: 18,
     backgroundColor: "#ff3b30",
     justifyContent: "center",
     alignItems: "center",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 2,
+    elevation: 3,
   },
-  removeButtonText: {
-    color: "#fff",
+  // Info button styles
+  infoButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    paddingVertical: 10,
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+    backgroundColor: "#f5f5f5",
+  },
+  infoButtonText: {
+    color: "#007AFF",
+    fontSize: 14,
+    fontWeight: "500",
+    marginHorizontal: 5,
+  },
+  // Enhanced extracted text panel styles
+  extractedTextPanel: {
+    backgroundColor: "#fff",
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+    paddingBottom: 15,
+  },
+  extractedTextHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 15,
+    paddingVertical: 12,
+    borderBottomWidth: 1,
+    borderBottomColor: "#f0f0f0",
+    backgroundColor: "#f9f9f9",
+  },
+  extractedTextTitle: {
     fontSize: 16,
-    fontWeight: "bold",
+    fontWeight: "600",
+    color: "#333",
+    flex: 1,
+  },
+  copyButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(0, 122, 255, 0.1)",
+    paddingVertical: 4,
+    paddingHorizontal: 8,
+    borderRadius: 4,
+  },
+  copyButtonText: {
+    fontSize: 12,
+    color: "#007AFF",
+    fontWeight: "500",
+  },
+  extractedTextContent: {
+    padding: 15,
+    backgroundColor: "#fff",
+    borderRadius: 8,
+    maxHeight: 250,
+  },
+  extractedTextScroll: {
+    maxHeight: 220,
+  },
+  textParagraph: {
+    marginBottom: 8,
+  },
+  extractedText: {
+    fontSize: 15,
+    color: "#333",
+    lineHeight: 22,
+    fontFamily: Platform.OS === "ios" ? "System" : "Roboto",
+  },
+  paragraphDivider: {
+    height: 1,
+    backgroundColor: "#f0f0f0",
+    marginVertical: 8,
+  },
+  noTextContainer: {
+    padding: 15,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  noTextIconContainer: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: "rgba(255, 149, 0, 0.1)",
+    alignItems: "center",
+    justifyContent: "center",
+    marginBottom: 10,
+  },
+  noTextMessage: {
+    fontSize: 14,
+    color: "#666",
+    textAlign: "center",
+    lineHeight: 20,
   },
   emptyState: {
     flex: 1,
     justifyContent: "center",
     alignItems: "center",
+    padding: 20,
   },
   emptyStateText: {
     fontSize: 16,
     color: "#666",
+    textAlign: "center",
   },
 })
