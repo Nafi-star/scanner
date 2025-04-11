@@ -1,16 +1,34 @@
 "use client"
 
-import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, Platform } from "react-native"
+import { View, Text, StyleSheet, FlatList, TouchableOpacity, RefreshControl, Platform, Modal } from "react-native"
 import { useState, useCallback, useEffect } from "react"
 import * as FileSystem from "expo-file-system"
 import * as IntentLauncher from "expo-intent-launcher"
 import * as Sharing from "expo-sharing"
 import { useFocusEffect, useRouter } from "expo-router"
 import { Feather } from "@expo/vector-icons"
-import type { SavedDocument } from "@/types/document"
+import AsyncStorage from "@react-native-async-storage/async-storage"
+import DocumentParser,{DocumentData} from "../components/document-parser"
+import { Send, Edit, ArrowLeft } from "lucide-react-native"
 import DeleteConfirmModal from "../components/DeleteConfirmModal"
 import DocumentItem from "../components/DocumentItem"
-import AsyncStorage from "@react-native-async-storage/async-storage"
+
+// Extended SavedDocument type to include parsed data
+interface SavedDocument {
+  id: string
+  title: string
+  date: string
+  thumbnail: string
+  documentType: "purchase" | "sale" | undefined
+  path?: string
+  isPdf?: boolean
+  isNew?: boolean
+  timestamp?: number
+  parsedData?: DocumentData
+}
+
+// Key for storing viewed document IDs
+const VIEWED_DOCUMENTS_KEY = "viewed_documents"
 
 // Mock documents for demonstration
 const MOCK_DOCUMENTS: SavedDocument[] = [
@@ -30,9 +48,6 @@ const MOCK_DOCUMENTS: SavedDocument[] = [
   },
 ]
 
-// Key for storing viewed document IDs
-const VIEWED_DOCUMENTS_KEY = "viewed_documents"
-
 export default function DocumentsScreen() {
   const router = useRouter()
   const [documents, setDocuments] = useState<SavedDocument[]>([])
@@ -41,6 +56,8 @@ export default function DocumentsScreen() {
   const [deleteModalVisible, setDeleteModalVisible] = useState(false)
   const [viewedDocuments, setViewedDocuments] = useState<string[]>([])
   const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null)
+  const [documentDetailsVisible, setDocumentDetailsVisible] = useState(false)
+  const [isSending, setIsSending] = useState(false)
 
   // Load viewed documents from AsyncStorage
   const loadViewedDocuments = async () => {
@@ -62,6 +79,21 @@ export default function DocumentsScreen() {
       await AsyncStorage.setItem(VIEWED_DOCUMENTS_KEY, JSON.stringify(updatedViewedDocs))
     } catch (error) {
       console.error("Error saving viewed document:", error)
+    }
+  }
+
+  // Load document data from AsyncStorage
+  const loadDocumentData = async (documentId: string): Promise<DocumentData | null> => {
+    try {
+      const key = `document_data_${documentId}`
+      const data = await AsyncStorage.getItem(key)
+      if (data) {
+        return JSON.parse(data) as DocumentData
+      }
+      return null
+    } catch (error) {
+      console.error("Error loading document data:", error)
+      return null
     }
   }
 
@@ -137,6 +169,21 @@ export default function DocumentsScreen() {
           // Determine if this is a new document
           const isNew = !viewedDocuments.includes(id)
 
+          // Load parsed data if available - try both with and without the pdf- prefix
+          let parsedData = await loadDocumentData(id)
+
+          // If no data found, try with just the filename
+          if (!parsedData) {
+            parsedData = await loadDocumentData(file)
+          }
+
+          // If still no data, try with just the timestamp
+          if (!parsedData && timestamp) {
+            parsedData = await loadDocumentData(timestamp.toString())
+          }
+
+          console.log(`Document ${file} has parsed data: ${parsedData ? "Yes" : "No"}`)
+
           return {
             id,
             title,
@@ -147,13 +194,14 @@ export default function DocumentsScreen() {
             documentType,
             isNew,
             timestamp: timestamp || fileInfo.modificationTime * 1000,
+            parsedData,
           }
         }),
       )
 
       // Sort documents by timestamp (newest first)
       const sortedDocs = [...savedDocs].sort((a, b) => {
-        return b.timestamp - a.timestamp
+        return b.timestamp! - a.timestamp!
       })
 
       setDocuments(sortedDocs)
@@ -246,6 +294,14 @@ export default function DocumentsScreen() {
       // Delete the file from the file system
       await FileSystem.deleteAsync(selectedDocument.path)
 
+      // Delete associated data if it exists
+      try {
+        const key = `document_data_${selectedDocument.id}`
+        await AsyncStorage.removeItem(key)
+      } catch (err) {
+        console.error("Error removing document data:", err)
+      }
+
       // Remove the document from the state
       setDocuments((currentDocs) => currentDocs.filter((doc) => doc.id !== selectedDocument.id))
 
@@ -255,6 +311,58 @@ export default function DocumentsScreen() {
     } catch (error) {
       console.error("Error deleting document:", error)
       setDeleteModalVisible(false)
+    }
+  }
+
+  // View document details
+  const viewDocumentDetails = async (document: SavedDocument) => {
+    try {
+      // Try to load the latest data before showing the modal
+      const latestData = await loadDocumentData(document.id)
+
+      if (latestData) {
+        // Update the document with the latest data
+        document.parsedData = latestData
+      }
+
+      setSelectedDocument(document)
+      setActiveDropdownId(null)
+      setDocumentDetailsVisible(true)
+    } catch (error) {
+      console.error("Error loading document details:", error)
+      setSelectedDocument(document)
+      setActiveDropdownId(null)
+      setDocumentDetailsVisible(true)
+    }
+  }
+
+  // Handle document data save
+  const handleDocumentDataSave = (data: DocumentData) => {
+    if (!selectedDocument) return
+
+    // Update the document in the list with the new data
+    setDocuments((prevDocs) =>
+      prevDocs.map((doc) => (doc.id === selectedDocument.id ? { ...doc, parsedData: data } : doc)),
+    )
+  }
+
+  // Handle document send
+  const handleDocumentSend = async (data: DocumentData) => {
+    setIsSending(true)
+    try {
+      // In a real app, you would send the data to your server here
+      console.log("Sending document data:", data)
+
+      // Simulate API call
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+
+      // Close the details modal
+      setDocumentDetailsVisible(false)
+      setSelectedDocument(null)
+    } catch (error) {
+      console.error("Error sending document:", error)
+    } finally {
+      setIsSending(false)
     }
   }
 
@@ -273,6 +381,13 @@ export default function DocumentsScreen() {
         </TouchableOpacity>
 
         <View style={styles.actionsContainer}>
+          {/* Send button */}
+          {item.parsedData && (
+            <TouchableOpacity style={styles.sendButton} onPress={() => viewDocumentDetails(item)}>
+              <Send color="#fff" width={16} height={16} />
+            </TouchableOpacity>
+          )}
+
           <TouchableOpacity style={styles.menuButton} onPress={() => toggleDropdown(item.id)}>
             <Feather name="more-vertical" size={20} color="#666" />
           </TouchableOpacity>
@@ -288,6 +403,17 @@ export default function DocumentsScreen() {
               >
                 <Feather name="eye" size={16} color="#007AFF" />
                 <Text style={styles.dropdownText}>Open</Text>
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                style={styles.dropdownItem}
+                onPress={() => {
+                  setActiveDropdownId(null)
+                  viewDocumentDetails(item)
+                }}
+              >
+                <Edit color="#007AFF" width={16} height={16} style={{ marginRight: 8 }} />
+                <Text style={styles.dropdownText}>Edit Data</Text>
               </TouchableOpacity>
 
               <TouchableOpacity style={styles.dropdownItem} onPress={() => shareDocument(item)}>
@@ -338,6 +464,37 @@ export default function DocumentsScreen() {
           documentTitle={selectedDocument.title}
         />
       )}
+
+      {/* Document Details Modal */}
+      {selectedDocument && (
+        <Modal
+          visible={documentDetailsVisible}
+          animationType="slide"
+          transparent={false}
+          onRequestClose={() => setDocumentDetailsVisible(false)}
+        >
+          <View style={styles.modalContainer}>
+            <View style={styles.modalHeader}>
+              <TouchableOpacity style={styles.closeButton} onPress={() => setDocumentDetailsVisible(false)}>
+                <ArrowLeft color="#007AFF" width={24} height={24} />
+              </TouchableOpacity>
+              <Text style={styles.modalTitle}>{selectedDocument.title}</Text>
+              <View style={styles.placeholder} />
+            </View>
+
+            <View style={styles.modalContent}>
+              <DocumentParser
+                extractedText=""
+                documentType={selectedDocument.documentType === "purchase" ? "Purchase - Invoice" : "Sale - Invoice"}
+                transactionType={selectedDocument.documentType === "purchase" ? "Purchase" : "Sale"}
+                documentId={selectedDocument.id}
+                onSave={handleDocumentDataSave}
+                onSend={handleDocumentSend}
+              />
+            </View>
+          </View>
+        </Modal>
+      )}
     </View>
   )
 }
@@ -360,11 +517,27 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   actionsContainer: {
+    flexDirection: "row",
+    alignItems: "center",
     position: "relative",
   },
   menuButton: {
     padding: 8,
     borderRadius: 20,
+  },
+  sendButton: {
+    backgroundColor: "#4CAF50",
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    justifyContent: "center",
+    alignItems: "center",
+    marginRight: 8,
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.2,
+    shadowRadius: 1.5,
+    elevation: 2,
   },
   dropdown: {
     position: "absolute",
@@ -373,7 +546,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#fff",
     borderRadius: 8,
     padding: 8,
-    width: 120,
+    width: 140,
     shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
@@ -400,7 +573,7 @@ const styles = StyleSheet.create({
   },
   emptyStateText: {
     fontSize: 20,
-    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
     marginBottom: 8,
   },
   emptyStateSubtext: {
@@ -408,7 +581,6 @@ const styles = StyleSheet.create({
     color: "#666",
     textAlign: "center",
     marginBottom: 32,
-    fontFamily: "Inter_400Regular",
   },
   scanButton: {
     backgroundColor: "#007AFF",
@@ -420,6 +592,40 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 18,
     textAlign: "center",
-    fontFamily: "Inter_600SemiBold",
+    fontWeight: "600",
+  },
+  // Modal styles
+  modalContainer: {
+    flex: 1,
+    backgroundColor: "#f5f5f7",
+  },
+  modalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    padding: 16,
+    backgroundColor: "#fff",
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+    shadowColor: "#000",
+    shadowOffset: { width: 0, height: 1 },
+    shadowOpacity: 0.1,
+    shadowRadius: 2,
+    elevation: 2,
+  },
+  closeButton: {
+    padding: 8,
+  },
+  modalTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    color: "#333",
+  },
+  placeholder: {
+    width: 40,
+  },
+  modalContent: {
+    flex: 1,
+    padding: 16,
   },
 })
