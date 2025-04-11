@@ -12,10 +12,10 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState, useLayoutEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { useDispatch, useSelector } from 'react-redux';
 import { loginUser } from '@/store/slices/authSlice';
-import type { AppDispatch,RootState } from '@/store/store';
+import type { AppDispatch, RootState } from '@/store/store';
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -25,14 +25,25 @@ export default function AuthScreen() {
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
 
-  const { loading, error } = useSelector((state: RootState) => state.auth);
+  const { loading, error, isAuthenticated } = useSelector((state: RootState) => state.auth);
+  console.log('Auuu',isAuthenticated)
+
+  // Monitor authentication state and navigate when authenticated
+  useEffect(() => {
+    if (isAuthenticated) {
+      router.replace('/(tabs)');
+    }
+  }, [isAuthenticated, router]);
 
   const handleLogin = async () => {
+    if (!username || !password) return;
+    
     try {
-      await dispatch(loginUser({ username: username, password })).unwrap();
-      router.replace('/(tabs)');
+      await dispatch(loginUser({ username, password })).unwrap();
+      // Navigation is handled by the useEffect above
     } catch (err) {
       console.error('Login failed:', err);
+      // Error is already handled by the reducer
     }
   };
 

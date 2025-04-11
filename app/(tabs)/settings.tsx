@@ -1,13 +1,18 @@
 import { View, Text, StyleSheet, TouchableOpacity, Switch } from 'react-native';
 import { useState } from 'react';
 import { useRouter } from 'expo-router';
+import { useDispatch } from 'react-redux';
+import { AppDispatch } from '@/store/store';
+import { logoutUser } from '@/store/slices/authSlice';
 
 export default function SettingsScreen() {
   const router = useRouter();
+  const dispatch = useDispatch<AppDispatch>();
   const [darkMode, setDarkMode] = useState(false);
   const [notifications, setNotifications] = useState(true);
-  
-  const handleLogout = () => {
+
+  const handleLogout = async () => {
+    await dispatch(logoutUser());
     router.replace('/auth');
   };
 
@@ -32,7 +37,7 @@ export default function SettingsScreen() {
           />
         </View>
       </View>
-      
+
       <TouchableOpacity style={styles.logoutButton} onPress={handleLogout}>
         <Text style={styles.logoutText}>Log Out</Text>
       </TouchableOpacity>

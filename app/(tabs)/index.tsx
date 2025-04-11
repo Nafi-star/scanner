@@ -382,11 +382,11 @@ export default function DocumentsScreen() {
 
         <View style={styles.actionsContainer}>
           {/* Send button */}
-          {item.parsedData && (
+          {/* {item.parsedData && (
             <TouchableOpacity style={styles.sendButton} onPress={() => viewDocumentDetails(item)}>
               <Send color="#fff" width={16} height={16} />
             </TouchableOpacity>
-          )}
+          )} */}
 
           <TouchableOpacity style={styles.menuButton} onPress={() => toggleDropdown(item.id)}>
             <Feather name="more-vertical" size={20} color="#666" />

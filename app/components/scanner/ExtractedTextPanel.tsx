@@ -79,15 +79,15 @@ interface ExtractedTextPanelProps {
             <FileText color="#4CAF50" width={18} height={18} style={{ marginRight: 8 }} />
             <Text style={styles.parsedDataTitle}>Parsed Document Data</Text>
 
-            <TouchableOpacity style={styles.viewJsonButton} onPress={() => viewParsedData(item.parsedData!)}>
+            {/* <TouchableOpacity style={styles.viewJsonButton} onPress={() => viewParsedData(item.parsedData!)}>
               <Text style={styles.viewJsonText}>View JSON</Text>
-            </TouchableOpacity>
+            </TouchableOpacity> */}
           </View>
 
           <View style={styles.parsedDataContent}>
             {/* Vendor Info */}
             <View style={styles.dataSection}>
-              <Text style={styles.dataSectionTitle}>Vendor</Text>
+              <Text style={styles.dataSectionTitle}>Business Owner</Text>
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Name:</Text>
                 <Text style={styles.dataValue}>{item.parsedData.vendor.name}</Text>
@@ -107,7 +107,7 @@ interface ExtractedTextPanelProps {
             </View>
 
             {/* Transaction Details */}
-            <View style={styles.dataSection}>
+            {/* <View style={styles.dataSection}>
               <Text style={styles.dataSectionTitle}>Transaction Details</Text>
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Type:</Text>
@@ -115,11 +115,11 @@ interface ExtractedTextPanelProps {
               </View>
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Amount:</Text>
-                <Text style={styles.dataValue}>${item.parsedData.details.amount.toFixed(2)}</Text>
+                <Text style={styles.dataValue}>{item.parsedData.details.amount.toFixed(2)} ETB</Text>
               </View>
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>VAT:</Text>
-                <Text style={styles.dataValue}>${item.parsedData.details.vat.toFixed(2)}</Text>
+                <Text style={styles.dataValue}>{item.parsedData.details.vat.toFixed(2)} ETB</Text>
               </View>
               <View style={styles.dataRow}>
                 <Text style={styles.dataLabel}>Reference:</Text>
@@ -129,10 +129,10 @@ interface ExtractedTextPanelProps {
                 <Text style={styles.dataLabel}>Payment Mode:</Text>
                 <Text style={styles.dataValue}>{item.parsedData.details.mode}</Text>
               </View>
-            </View>
+            </View> */}
 
             {/* Items */}
-            {item.parsedData.extra_items.length > 0 && (
+            {/* {item.parsedData.extra_items.length > 0 && (
               <View style={styles.dataSection}>
                 <Text style={styles.dataSectionTitle}>Items</Text>
                 {item.parsedData.extra_items.map((itemData, idx) => (
@@ -140,13 +140,13 @@ interface ExtractedTextPanelProps {
                     <Text style={styles.itemTitle}>{itemData.description}</Text>
                     <View style={styles.itemDetails}>
                       <Text style={styles.itemDetail}>Qty: {itemData.quantity}</Text>
-                      <Text style={styles.itemDetail}>Unit: ${itemData.unit_price.toFixed(2)}</Text>
-                      <Text style={styles.itemDetail}>Total: ${itemData.total_price.toFixed(2)}</Text>
+                      <Text style={styles.itemDetail}>Unit: {itemData.unit_price.toFixed(2)} ETB</Text>
+                      <Text style={styles.itemDetail}>Total: {itemData.total_price.toFixed(2)} ETB</Text>
                     </View>
                   </View>
                 ))}
               </View>
-            )}
+            )} */}
           </View>
         </View>
       )}

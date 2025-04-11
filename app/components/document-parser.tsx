@@ -716,7 +716,7 @@ export default function DocumentParser({
         <View style={styles.resultContainer}>
           {/* Vendor Information Section */}
           <View style={styles.section}>
-            <Text style={styles.sectionTitle}>Vendor Information</Text>
+            <Text style={styles.sectionTitle}>Business Owner Information</Text>
 
             {isEditing ? (
               <View style={styles.editableSection}>
