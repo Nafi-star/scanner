@@ -1,85 +1,154 @@
-import { View, Text, StyleSheet, TextInput, TouchableOpacity } from 'react-native';
+import {
+  View,
+  Text,
+  StyleSheet,
+  TextInput,
+  TouchableOpacity,
+  ActivityIndicator,
+  KeyboardAvoidingView,
+  Platform,
+  SafeAreaView,
+  StatusBar,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { useRouter } from 'expo-router';
-import { useState } from 'react';
+import { useState, useLayoutEffect } from 'react';
+import { useDispatch, useSelector } from 'react-redux';
+import { loginUser } from '@/store/slices/authSlice';
+import type { AppDispatch,RootState } from '@/store/store';
 
 export default function AuthScreen() {
   const router = useRouter();
+  const dispatch = useDispatch<AppDispatch>();
+
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
-  
-  const handleLogin = () => {
-    if (username && password) {
+  const [showPassword, setShowPassword] = useState(false);
+
+  const { loading, error } = useSelector((state: RootState) => state.auth);
+
+  const handleLogin = async () => {
+    try {
+      await dispatch(loginUser({ username: username, password })).unwrap();
       router.replace('/(tabs)');
+    } catch (err) {
+      console.error('Login failed:', err);
     }
   };
-  
+
   return (
-    <View style={styles.container}>
-      <Text style={styles.title}>Welcome Back</Text>
-      <Text style={styles.subtitle}>Sign in to continue</Text>
-      
-      <View style={styles.form}>
-        <TextInput
-          style={styles.input}
-          placeholder="Username"
-          value={username}
-          onChangeText={setUsername}
-          autoCapitalize="none"
-        />
-        <TextInput
-          style={styles.input}
-          placeholder="Password"
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-        />
-        
-        <TouchableOpacity 
-          style={[styles.button, (!username || !password) && styles.buttonDisabled]}
-          onPress={handleLogin}
-          disabled={!username || !password}
-        >
-          <Text style={styles.buttonText}>Sign In</Text>
-        </TouchableOpacity>
-      </View>
-    </View>
+    <SafeAreaView style={styles.container}>
+      <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView
+        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
+        style={styles.innerContainer}
+      >
+        <Text style={styles.title}>Welcome Back</Text>
+        <Text style={styles.subtitle}>Sign in to continue</Text>
+
+        <View style={styles.formContainer}>
+          <View style={styles.inputContainer}>
+            <Ionicons name="person-outline" size={24} color="#007AFF" style={styles.icon} />
+            <TextInput
+              style={styles.input}
+              placeholder="Username"
+              value={username}
+              onChangeText={setUsername}
+              autoCapitalize="none"
+            />
+          </View>
+
+          <View style={styles.inputContainer}>
+            <Ionicons name="lock-closed-outline" size={24} color="#007AFF" style={styles.icon} />
+            <TextInput
+              style={styles.input}
+              placeholder="Password"
+              value={password}
+              onChangeText={setPassword}
+              secureTextEntry={!showPassword}
+            />
+            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
+              <Ionicons
+                name={showPassword ? 'eye-outline' : 'eye-off-outline'}
+                size={24}
+                color="#007AFF"
+              />
+            </TouchableOpacity>
+          </View>
+
+          {error && <Text style={styles.errorText}>{error}</Text>}
+
+          <TouchableOpacity
+            style={[styles.button, (!username || !password) && styles.buttonDisabled]}
+            onPress={handleLogin}
+            disabled={!username || !password || loading}
+          >
+            {loading ? (
+              <ActivityIndicator color="#fff" />
+            ) : (
+              <Text style={styles.buttonText}>Sign In</Text>
+            )}
+          </TouchableOpacity>
+        </View>
+      </KeyboardAvoidingView>
+    </SafeAreaView>
   );
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    padding: 20,
     backgroundColor: '#fff',
+  },
+  innerContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    padding: 20,
   },
   title: {
     fontSize: 32,
-    fontFamily: 'Inter_700Bold',
-    marginTop: 100,
-    marginBottom: 10,
+    fontWeight: 'bold',
+    color: '#007AFF',
+    textAlign: 'center',
   },
   subtitle: {
     fontSize: 16,
     color: '#666',
-    marginBottom: 40,
-    fontFamily: 'Inter_400Regular',
+    marginBottom: 30,
+    textAlign: 'center',
   },
-  form: {
-    gap: 16,
+  formContainer: {
+    width: '100%',
+    maxWidth: 400,
+    alignSelf: 'center',
+  },
+  inputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f5f5f5',
+    borderRadius: 12,
+    marginBottom: 16,
+    paddingHorizontal: 15,
+    height: 56,
+  },
+  icon: {
+    marginRight: 10,
   },
   input: {
-    backgroundColor: '#f5f5f5',
-    padding: 16,
-    borderRadius: 12,
+    flex: 1,
+    color: '#333',
     fontSize: 16,
-    fontFamily: 'Inter_400Regular',
+    paddingVertical: 10,
+  },
+  eyeIcon: {
+    padding: 8,
   },
   button: {
     backgroundColor: '#007AFF',
-    paddingHorizontal: 32,
     paddingVertical: 16,
     borderRadius: 12,
-    marginTop: 16,
+    marginTop: 10,
+    alignItems: 'center',
   },
   buttonDisabled: {
     backgroundColor: '#ccc',
@@ -87,7 +156,12 @@ const styles = StyleSheet.create({
   buttonText: {
     color: '#fff',
     fontSize: 18,
+    fontWeight: '600',
+  },
+  errorText: {
+    color: 'red',
+    fontSize: 14,
+    marginBottom: 10,
     textAlign: 'center',
-    fontFamily: 'Inter_600SemiBold',
   },
 });
