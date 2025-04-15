@@ -1,5 +1,6 @@
-import { View, Text, StyleSheet, Image } from "react-native"
+import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native"
 import { Feather } from "@expo/vector-icons"
+import { Send } from "lucide-react-native"
 
 interface DocumentItemProps {
   title: string
@@ -7,10 +8,21 @@ interface DocumentItemProps {
   thumbnail: string
   isPdf?: boolean
   documentType?: "purchase" | "sale"
+  documentSubtype?: string
   isNew?: boolean
+  onSend?: () => void
 }
 
-const DocumentItem = ({ title, date, thumbnail, isPdf, documentType, isNew }: DocumentItemProps) => {
+const DocumentItem = ({
+  title,
+  date,
+  thumbnail,
+  isPdf,
+  documentType,
+  documentSubtype,
+  isNew,
+  onSend,
+}: DocumentItemProps) => {
   return (
     <View style={styles.container}>
       <View style={styles.thumbnailContainer}>
@@ -36,18 +48,34 @@ const DocumentItem = ({ title, date, thumbnail, isPdf, documentType, isNew }: Do
 
         <Text style={styles.date}>{date}</Text>
 
-        {documentType && (
-          <View style={styles.typeContainer}>
-            <Feather
-              name={documentType === "purchase" ? "arrow-down-left" : "arrow-up-right"}
-              size={12}
-              color={documentType === "purchase" ? "#5856D6" : "#FF9500"}
-            />
-            <Text style={[styles.typeText, { color: documentType === "purchase" ? "#5856D6" : "#FF9500" }]}>
-              {documentType === "purchase" ? "Purchase" : "Sale"}
-            </Text>
-          </View>
-        )}
+        <View style={styles.typeContainer}>
+          {documentType && (
+            <>
+              <Feather
+                name={documentType === "purchase" ? "arrow-down-left" : "arrow-up-right"}
+                size={12}
+                color={documentType === "purchase" ? "#5856D6" : "#FF9500"}
+              />
+              <Text style={[styles.typeText, { color: documentType === "purchase" ? "#5856D6" : "#FF9500" }]}>
+                {documentType === "purchase" ? "Purchase" : "Sale"}
+              </Text>
+            </>
+          )}
+
+          {documentSubtype && (
+            <View style={styles.subtypeBadge}>
+              <Text style={styles.subtypeText}>{documentSubtype}</Text>
+            </View>
+          )}
+
+          {/* Make the Send button more prominent */}
+          {onSend && (
+            <TouchableOpacity style={styles.sendButton} onPress={onSend}>
+              <Send size={14} color="#fff" />
+              <Text style={styles.sendButtonText}>Send to Server</Text>
+            </TouchableOpacity>
+          )}
+        </View>
       </View>
     </View>
   )
@@ -101,6 +129,7 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "600",
     flex: 1,
+    color: "#333",
   },
   date: {
     fontSize: 14,
@@ -110,10 +139,24 @@ const styles = StyleSheet.create({
   typeContainer: {
     flexDirection: "row",
     alignItems: "center",
+    flexWrap: "wrap",
   },
   typeText: {
     fontSize: 12,
     marginLeft: 4,
+    fontWeight: "500",
+    marginRight: 8,
+  },
+  subtypeBadge: {
+    backgroundColor: "#f0f0f0",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginRight: 8,
+  },
+  subtypeText: {
+    fontSize: 11,
+    color: "#666",
     fontWeight: "500",
   },
   newBadge: {
@@ -127,6 +170,23 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 10,
     fontWeight: "bold",
+  },
+  // Updated styles for the send button
+  sendButton: {
+    backgroundColor: "#007AFF",
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: 12,
+    marginLeft: "auto", // This pushes the button to the right end
+    marginTop: 5,
+  },
+  sendButtonText: {
+    color: "#fff",
+    fontSize: 12,
+    fontWeight: "600",
+    marginLeft: 4,
   },
 })
 

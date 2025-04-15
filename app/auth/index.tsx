@@ -1,178 +1,200 @@
+"use client"
+
 import {
   View,
   Text,
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator,
-  KeyboardAvoidingView,
-  Platform,
+  Image,
   SafeAreaView,
   StatusBar,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useRouter } from 'expo-router';
-import { useState, useEffect } from 'react';
-import { useDispatch, useSelector } from 'react-redux';
-import { loginUser } from '@/store/slices/authSlice';
-import type { AppDispatch, RootState } from '@/store/store';
+  Alert,
+} from "react-native"
+import { useRouter } from "expo-router"
+import { useState } from "react"
+import { ArrowLeft } from "lucide-react-native"
+import { useDispatch } from "react-redux"
+import { loginUser } from "@/store/slices/authSlice"
+import type { AppDispatch } from "@/store/store"
 
 export default function AuthScreen() {
-  const router = useRouter();
-  const dispatch = useDispatch<AppDispatch>();
-
-  const [username, setUsername] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-
-  const { loading, error, isAuthenticated } = useSelector((state: RootState) => state.auth);
-  console.log('Auuu',isAuthenticated)
-
-  // Monitor authentication state and navigate when authenticated
-  useEffect(() => {
-    if (isAuthenticated) {
-      router.replace('/(tabs)');
-    }
-  }, [isAuthenticated, router]);
+  const router = useRouter()
+  const dispatch = useDispatch<AppDispatch>()
+  const [username, setUsername] = useState("")
+  const [password, setPassword] = useState("")
+  const [isLoading, setIsLoading] = useState(false)
 
   const handleLogin = async () => {
-    if (!username || !password) return;
-    
-    try {
-      await dispatch(loginUser({ username, password })).unwrap();
-      // Navigation is handled by the useEffect above
-    } catch (err) {
-      console.error('Login failed:', err);
-      // Error is already handled by the reducer
+    if (username && password) {
+      setIsLoading(true)
+      try {
+        // Dispatch the loginUser action from authSlice
+        const resultAction = await dispatch(loginUser({ username, password }))
+        console.log('REEEEE',resultAction)
+
+        if (loginUser.fulfilled.match(resultAction)) {
+          // Login successful
+          router.push("/(tabs)")
+        } else if (loginUser.rejected.match(resultAction)) {
+          // Login failed
+          Alert.alert("Login Failed", (resultAction.payload as string) || "Invalid username or password")
+        }
+      } catch (error) {
+        Alert.alert("Error", "An unexpected error occurred")
+        console.error("Login error:", error)
+      } finally {
+        setIsLoading(false)
+      }
+    } else {
+      Alert.alert("Missing Information", "Please enter both username and password")
     }
-  };
+  }
 
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
-      <KeyboardAvoidingView
-        behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
-        style={styles.innerContainer}
-      >
+
+      <View style={styles.header}>
+        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+          <ArrowLeft size={24} color="#333" />
+        </TouchableOpacity>
+      </View>
+
+      <View style={styles.content}>
+        <Image
+          source={{ uri: "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=500" }}
+          style={styles.logo}
+        />
+
         <Text style={styles.title}>Welcome Back</Text>
         <Text style={styles.subtitle}>Sign in to continue</Text>
 
-        <View style={styles.formContainer}>
-          <View style={styles.inputContainer}>
-            <Ionicons name="person-outline" size={24} color="#007AFF" style={styles.icon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Username"
-              value={username}
-              onChangeText={setUsername}
-              autoCapitalize="none"
-            />
-          </View>
-
-          <View style={styles.inputContainer}>
-            <Ionicons name="lock-closed-outline" size={24} color="#007AFF" style={styles.icon} />
-            <TextInput
-              style={styles.input}
-              placeholder="Password"
-              value={password}
-              onChangeText={setPassword}
-              secureTextEntry={!showPassword}
-            />
-            <TouchableOpacity onPress={() => setShowPassword(!showPassword)} style={styles.eyeIcon}>
-              <Ionicons
-                name={showPassword ? 'eye-outline' : 'eye-off-outline'}
-                size={24}
-                color="#007AFF"
-              />
-            </TouchableOpacity>
-          </View>
-
-          {error && <Text style={styles.errorText}>{error}</Text>}
+        <View style={styles.form}>
+          <TextInput
+            style={styles.input}
+            placeholder="Username"
+            value={username}
+            onChangeText={setUsername}
+            autoCapitalize="none"
+          />
+          <TextInput
+            style={styles.input}
+            placeholder="Password"
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+          />
 
           <TouchableOpacity
-            style={[styles.button, (!username || !password) && styles.buttonDisabled]}
+            style={[styles.button, (!username || !password || isLoading) && styles.buttonDisabled]}
             onPress={handleLogin}
-            disabled={!username || !password || loading}
+            disabled={!username || !password || isLoading}
           >
-            {loading ? (
-              <ActivityIndicator color="#fff" />
-            ) : (
-              <Text style={styles.buttonText}>Sign In</Text>
-            )}
+            <Text style={styles.buttonText}>{isLoading ? "Signing In..." : "Sign In"}</Text>
           </TouchableOpacity>
+{/* 
+          <TouchableOpacity style={styles.forgotPassword}>
+            <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
+          </TouchableOpacity> */}
         </View>
-      </KeyboardAvoidingView>
+      </View>
+{/* 
+      <View style={styles.footer}>
+        <Text style={styles.footerText}>Don't have an account? </Text>
+        <TouchableOpacity>
+          <Text style={styles.signUpText}>Sign Up</Text>
+        </TouchableOpacity>
+      </View> */}
     </SafeAreaView>
-  );
+  )
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
   },
-  innerContainer: {
+  header: {
+    paddingHorizontal: 20,
+    paddingTop: 10,
+  },
+  backButton: {
+    padding: 8,
+  },
+  content: {
     flex: 1,
-    justifyContent: 'center',
     padding: 20,
+    justifyContent: "center",
+  },
+  logo: {
+    width: 80,
+    height: 80,
+    borderRadius: 15,
+    alignSelf: "center",
+    marginBottom: 30,
   },
   title: {
-    fontSize: 32,
-    fontWeight: 'bold',
-    color: '#007AFF',
-    textAlign: 'center',
+    fontSize: 28,
+    fontFamily: "Inter_700Bold",
+    marginBottom: 10,
   },
   subtitle: {
     fontSize: 16,
-    color: '#666',
-    marginBottom: 30,
-    textAlign: 'center',
+    color: "#666",
+    marginBottom: 40,
+    fontFamily: "Inter_400Regular",
   },
-  formContainer: {
-    width: '100%',
-    maxWidth: 400,
-    alignSelf: 'center',
-  },
-  inputContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#f5f5f5',
-    borderRadius: 12,
-    marginBottom: 16,
-    paddingHorizontal: 15,
-    height: 56,
-  },
-  icon: {
-    marginRight: 10,
+  form: {
+    gap: 16,
   },
   input: {
-    flex: 1,
-    color: '#333',
+    backgroundColor: "#f5f5f5",
+    padding: 16,
+    borderRadius: 12,
     fontSize: 16,
-    paddingVertical: 10,
-  },
-  eyeIcon: {
-    padding: 8,
+    fontFamily: "Inter_400Regular",
   },
   button: {
-    backgroundColor: '#007AFF',
+    backgroundColor: "#007AFF",
+    paddingHorizontal: 32,
     paddingVertical: 16,
     borderRadius: 12,
-    marginTop: 10,
-    alignItems: 'center',
+    marginTop: 16,
+    alignItems: "center",
   },
   buttonDisabled: {
-    backgroundColor: '#ccc',
+    backgroundColor: "#ccc",
   },
   buttonText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 18,
-    fontWeight: '600',
+    textAlign: "center",
+    fontFamily: "Inter_600SemiBold",
   },
-  errorText: {
-    color: 'red',
+  forgotPassword: {
+    alignItems: "center",
+    marginTop: 16,
+  },
+  forgotPasswordText: {
+    color: "#007AFF",
     fontSize: 14,
-    marginBottom: 10,
-    textAlign: 'center',
+    fontFamily: "Inter_400Regular",
   },
-});
+  footer: {
+    flexDirection: "row",
+    justifyContent: "center",
+    padding: 20,
+    paddingBottom: 40,
+  },
+  footerText: {
+    color: "#666",
+    fontSize: 14,
+    fontFamily: "Inter_400Regular",
+  },
+  signUpText: {
+    color: "#007AFF",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+  },
+})

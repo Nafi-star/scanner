@@ -1,35 +1,17 @@
-import { useEffect } from 'react';
-import { View, StyleSheet } from 'react-native';
-import { useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+"use client"
+import { StyleSheet } from "react-native"
+import { Redirect } from "expo-router"
 
 export default function InitialScreen() {
-  const router = useRouter();
-
-  useEffect(() => {
-    checkFirstLaunch();
-  }, []);
-
-  const checkFirstLaunch = async () => {
-    try {
-      const hasLaunched = await AsyncStorage.getItem('hasLaunched');
-      if (hasLaunched === null) {
-        await AsyncStorage.setItem('hasLaunched', 'true');
-        router.replace('/onboarding');
-      } else {
-        router.replace('/auth');
-      }
-    } catch (error) {
-      router.replace('/onboarding');
-    }
-  };
-
-  return <View style={styles.container} />;
+  // Instead of programmatic navigation, use Redirect
+  return <Redirect href="/splash" />
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
+    justifyContent: "center",
+    alignItems: "center",
   },
-});
+})

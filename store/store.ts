@@ -13,6 +13,8 @@ import {
 } from 'redux-persist';
 import { AuthState } from './slices/authSlice';
 import AsyncStorage from '@react-native-async-storage/async-storage';
+import bussinessReducer from './slices/bussiness';
+
 
 const persistConfig = {
   key: 'root',
@@ -25,6 +27,7 @@ const persistConfig = {
 
 const rootReducer = combineReducers({
   auth: persistReducer<AuthState>(persistConfig, authReducer),
+  bussiness:bussinessReducer
 });
 
 export const store = configureStore({
