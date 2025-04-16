@@ -26,8 +26,7 @@ import { CameraView } from "expo-camera"
 import { Camera, FlipHorizontal, X, Save, Trash2, ArrowLeft, ZapOff, Zap, Check, FileText } from "lucide-react-native"
 
 import { useDispatch, useSelector } from "react-redux"
-import { RootState ,AppDispatch } from "@/store/store"
-
+import type { RootState, AppDispatch } from "@/store/store"
 
 const { width, height } = Dimensions.get("window")
 
@@ -43,6 +42,7 @@ interface ScannedDocument {
 
 import type { DocumentData } from "@/types/scanner-types"
 import { fetchCompanies, selectCompany } from "@/store/slices/bussiness"
+import AsyncStorage from "@react-native-async-storage/async-storage"
 
 // Document types
 const DOCUMENT_TYPES = {
@@ -313,9 +313,10 @@ export default function ScanScreen() {
     try {
       setIsSaving(true)
 
-      // Get the company name
+      // Get the company name and ID
       const company = companies.find((c) => String(c.id) === selectedCompany)
       const companyName = company ? company.name.replace(/\s+/g, "_") : "Unknown"
+      const companyId = company ? company.id : undefined
 
       // Create a timestamp for the filename
       const timestamp = Date.now()
@@ -365,66 +366,66 @@ export default function ScanScreen() {
 
           // Add to HTML - each image in its own page with proper sizing
           imagesHtml += `
-          <div class="page">
-            <div class="image-container">
-              <img src="data:image/jpeg;base64,${base64Image}" class="document-image" />
+            <div class="page">
+              <div class="image-container">
+                <img src="data:image/jpeg;base64,${base64Image}" class="document-image" />
+              </div>
             </div>
-          </div>
-        `
+          `
         } catch (err) {
           console.error(`Error processing image ${i + 1}:`, err)
         }
       }
 
       const htmlContent = `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <title>Scanned Documents</title>
-          <style>
-            @page {
-              size: A4 portrait;
-              margin: 0;
-            }
-            body {
-              margin: 0;
-              padding: 0;
-              font-family: Arial, sans-serif;
-            }
-            .page {
-              page-break-after: always;
-              height: 100vh;
-              width: 100%;
-              position: relative;
-              padding: 10px;
-              box-sizing: border-box;
-              display: flex;
-              justify-content: center;
-              align-items: center;
-            }
-            .page:last-child {
-              page-break-after: avoid;
-            }
-            .image-container {
-              max-width: 100%;
-              max-height: 100%;
-              display: flex;
-              justify-content: center;
-              align-items: center;
-            }
-            .document-image {
-              max-width: 100%;
-              max-height: 98vh;
-              object-fit: contain;
-            }
-          </style>
-        </head>
-        <body>
-          ${imagesHtml}
-        </body>
-      </html>
-    `
+        <!DOCTYPE html>
+        <html>
+          <head>
+            <meta charset="utf-8">
+            <title>Scanned Documents - ${companyName}</title>
+            <style>
+              @page {
+                size: A4 portrait;
+                margin: 0;
+              }
+              body {
+                margin: 0;
+                padding: 0;
+                font-family: Arial, sans-serif;
+              }
+              .page {
+                page-break-after: always;
+                height: 100vh;
+                width: 100%;
+                position: relative;
+                padding: 10px;
+                box-sizing: border-box;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+              }
+              .page:last-child {
+                page-break-after: avoid;
+              }
+              .image-container {
+                max-width: 100%;
+                max-height: 100%;
+                display: flex;
+                justify-content: center;
+                align-items: center;
+              }
+              .document-image {
+                max-width: 100%;
+                max-height: 98vh;
+                object-fit: contain;
+              }
+            </style>
+          </head>
+          <body>
+            ${imagesHtml}
+          </body>
+        </html>
+      `
 
       // Generate the PDF
       const { uri } = await Print.printToFileAsync({
@@ -439,14 +440,30 @@ export default function ScanScreen() {
         to: newUri,
       })
 
+      // Store document metadata with company ID
+      const documentMetadata = {
+        id: `pdf-${companyFolderPath}-${filename}`,
+        title: `${companyName} - ${documentSubtype}`,
+        date: new Date().toISOString().split("T")[0],
+        path: companyFolderPath + filename,
+        documentType: transactionType,
+        documentSubtype,
+        companyName: company?.name,
+        companyId: companyId, // Store the exact company ID
+        timestamp: timestamp,
+      }
+
+      // Save metadata to AsyncStorage
+      try {
+        const metadataKey = `document_metadata_${documentMetadata.id}`
+        await AsyncStorage.setItem(metadataKey, JSON.stringify(documentMetadata))
+        console.log(`Saved document with company ID: ${companyId}`)
+      } catch (metadataError) {
+        console.log("Error saving document metadata:", metadataError)
+      }
+
       // Navigate back to documents screen
-      // router.push("/")
-      router.push({
-        pathname: "/",
-        params: {
-          selectedCompany:selectedCompany
-        },
-      });
+      router.push("/")
     } catch (error) {
       console.error("Error saving PDF:", error)
       Alert.alert("Error", "Failed to save document: " + (error instanceof Error ? error.message : String(error)))
@@ -698,6 +715,11 @@ export default function ScanScreen() {
                   {transactionType} - {documentSubtype}
                 </Text>
               </View>
+
+              {/* Company ID indicator */}
+              {/* <View style={styles.documentTypeIndicator}>
+                <Text style={styles.documentTypeIndicatorText}>Company ID: {selectedCompany}</Text>
+              </View> */}
 
               {/* Scanned Documents Preview */}
               {scannedDocuments.length > 0 && (

@@ -1,5 +1,5 @@
-import { View, Text, StyleSheet, TouchableOpacity, Image } from "react-native"
-import { Feather } from "@expo/vector-icons"
+import type React from "react"
+import { View, Text, StyleSheet, Image, TouchableOpacity } from "react-native"
 import { Send } from "lucide-react-native"
 
 interface DocumentItemProps {
@@ -11,29 +11,23 @@ interface DocumentItemProps {
   documentSubtype?: string
   isNew?: boolean
   onSend?: () => void
+  companyId?: number // Add companyId prop
 }
 
-const DocumentItem = ({
+const DocumentItem: React.FC<DocumentItemProps> = ({
   title,
   date,
   thumbnail,
-  isPdf,
+  isPdf = false,
   documentType,
   documentSubtype,
-  isNew,
+  isNew = false,
   onSend,
-}: DocumentItemProps) => {
+  companyId, // Add companyId to props
+}) => {
   return (
     <View style={styles.container}>
-      <View style={styles.thumbnailContainer}>
-        <Image source={{ uri: thumbnail }} style={styles.thumbnail} />
-        {isPdf && (
-          <View style={styles.pdfBadge}>
-            <Text style={styles.pdfText}>PDF</Text>
-          </View>
-        )}
-      </View>
-
+      <Image source={{ uri: thumbnail }} style={styles.thumbnail} />
       <View style={styles.content}>
         <View style={styles.titleRow}>
           <Text style={styles.title} numberOfLines={1}>
@@ -41,42 +35,43 @@ const DocumentItem = ({
           </Text>
           {/* {isNew && (
             <View style={styles.newBadge}>
-              <Text style={styles.newText}>NEW</Text>
+              <Text style={styles.newBadgeText}>NEW</Text>
             </View>
           )} */}
         </View>
-
         <Text style={styles.date}>{date}</Text>
 
-        <View style={styles.typeContainer}>
+        <View style={styles.tagsContainer}>
           {documentType && (
-            <>
-              <Feather
-                name={documentType === "purchase" ? "arrow-down-left" : "arrow-up-right"}
-                size={12}
-                color={documentType === "purchase" ? "#5856D6" : "#FF9500"}
-              />
-              <Text style={[styles.typeText, { color: documentType === "purchase" ? "#5856D6" : "#FF9500" }]}>
-                {documentType === "purchase" ? "Purchase" : "Sale"}
-              </Text>
-            </>
-          )}
-
-          {documentSubtype && (
-            <View style={styles.subtypeBadge}>
-              <Text style={styles.subtypeText}>{documentSubtype}</Text>
+            <View style={[styles.tag, documentType === "purchase" ? styles.purchaseTag : styles.saleTag]}>
+              <Text style={styles.tagText}>{documentType}</Text>
             </View>
           )}
 
-          {/* Make the Send button more prominent */}
-          {onSend && (
-            <TouchableOpacity style={styles.sendButton} onPress={onSend}>
-              <Send size={14} color="#fff" />
-              <Text style={styles.sendButtonText}>Send to Server</Text>
-            </TouchableOpacity>
+          {documentSubtype && (
+            <View style={styles.subtypeTag}>
+              <Text style={styles.tagText}>{documentSubtype}</Text>
+            </View>
+          )}
+
+          {/* Display company ID if available */}
+          {companyId && (
+            <View style={styles.companyIdTag}>
+              <Text style={styles.tagText}>ID: {companyId}</Text>
+            </View>
           )}
         </View>
       </View>
+
+      {onSend && (
+        <TouchableOpacity
+          style={styles.sendButton}
+          onPress={onSend}
+          hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+        >
+          <Send size={18} color="#007AFF" />
+        </TouchableOpacity>
+      )}
     </View>
   )
 }
@@ -93,32 +88,15 @@ const styles = StyleSheet.create({
     shadowRadius: 2,
     elevation: 2,
   },
-  thumbnailContainer: {
-    position: "relative",
-    marginRight: 12,
-  },
   thumbnail: {
     width: 60,
     height: 80,
-    borderRadius: 6,
-  },
-  pdfBadge: {
-    position: "absolute",
-    bottom: 0,
-    right: 0,
-    backgroundColor: "rgba(0,0,0,0.7)",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 4,
-  },
-  pdfText: {
-    color: "#fff",
-    fontSize: 10,
-    fontWeight: "bold",
+    borderRadius: 8,
+    marginRight: 12,
   },
   content: {
     flex: 1,
-    justifyContent: "center",
+    justifyContent: "space-between",
   },
   titleRow: {
     flexDirection: "row",
@@ -128,36 +106,51 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 16,
     fontWeight: "600",
-    flex: 1,
     color: "#333",
+    flex: 1,
   },
   date: {
     fontSize: 14,
     color: "#666",
-    marginBottom: 6,
+    marginBottom: 8,
   },
-  typeContainer: {
+  tagsContainer: {
     flexDirection: "row",
-    alignItems: "center",
     flexWrap: "wrap",
   },
-  typeText: {
-    fontSize: 12,
-    marginLeft: 4,
-    fontWeight: "500",
-    marginRight: 8,
-  },
-  subtypeBadge: {
-    backgroundColor: "#f0f0f0",
+  tag: {
     paddingHorizontal: 8,
-    paddingVertical: 2,
+    paddingVertical: 4,
     borderRadius: 4,
-    marginRight: 8,
+    marginRight: 6,
+    marginBottom: 4,
   },
-  subtypeText: {
-    fontSize: 11,
-    color: "#666",
+  purchaseTag: {
+    backgroundColor: "rgba(0, 122, 255, 0.1)",
+  },
+  saleTag: {
+    backgroundColor: "rgba(52, 199, 89, 0.1)",
+  },
+  subtypeTag: {
+    backgroundColor: "rgba(142, 142, 147, 0.1)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    marginRight: 6,
+    marginBottom: 4,
+  },
+  companyIdTag: {
+    backgroundColor: "rgba(255, 149, 0, 0.1)",
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 4,
+    marginRight: 6,
+    marginBottom: 4,
+  },
+  tagText: {
+    fontSize: 12,
     fontWeight: "500",
+    color: "#666",
   },
   newBadge: {
     backgroundColor: "#FF3B30",
@@ -166,27 +159,14 @@ const styles = StyleSheet.create({
     borderRadius: 4,
     marginLeft: 8,
   },
-  newText: {
+  newBadgeText: {
     color: "#fff",
     fontSize: 10,
-    fontWeight: "bold",
-  },
-  // Updated styles for the send button
-  sendButton: {
-    backgroundColor: "#007AFF",
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 12,
-    marginLeft: "auto", // This pushes the button to the right end
-    marginTop: 5,
-  },
-  sendButtonText: {
-    color: "#fff",
-    fontSize: 12,
     fontWeight: "600",
-    marginLeft: 4,
+  },
+  sendButton: {
+    justifyContent: "center",
+    paddingLeft: 10,
   },
 })
 
