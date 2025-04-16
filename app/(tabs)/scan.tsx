@@ -1,5 +1,3 @@
-"use client"
-
 import { useEffect, useRef, useState } from "react"
 import {
   View,
@@ -479,7 +477,15 @@ export default function ScanScreen() {
 
   // Remove a document from the list
   const removeDocument = (id: string) => {
-    setScannedDocuments((prev) => prev.filter((doc) => doc.id !== id))
+    setScannedDocuments((prev) => {
+      const newDocs = prev.filter((doc) => doc.id !== id)
+      // If we're removing the currently previewed image, close the preview
+      if (selectedPreviewImage && prev.find((doc) => doc.id === id)?.imageUri === selectedPreviewImage) {
+        setPreviewVisible(false)
+        setSelectedPreviewImage(null)
+      }
+      return newDocs
+    })
   }
 
   // Preview a document
@@ -716,11 +722,6 @@ export default function ScanScreen() {
                 </Text>
               </View>
 
-              {/* Company ID indicator */}
-              {/* <View style={styles.documentTypeIndicator}>
-                <Text style={styles.documentTypeIndicatorText}>Company ID: {selectedCompany}</Text>
-              </View> */}
-
               {/* Scanned Documents Preview */}
               {scannedDocuments.length > 0 && (
                 <View style={styles.scannedPreviewContainer}>
@@ -732,8 +733,12 @@ export default function ScanScreen() {
                     contentContainerStyle={styles.previewList}
                     renderItem={({ item }) => (
                       <View style={styles.previewItem}>
-                        <TouchableOpacity onPress={() => previewDocument(item.imageUri)}>
-                          <Image source={{ uri: item.imageUri }} style={styles.previewImage} />
+                        <TouchableOpacity
+                          onPress={() => previewDocument(item.imageUri)}
+                          activeOpacity={0.7}
+                          style={styles.previewImageContainer}
+                        >
+                          <Image source={{ uri: item.imageUri }} style={styles.previewImage} resizeMode="cover" />
                         </TouchableOpacity>
                         <TouchableOpacity
                           style={styles.deletePreviewButton}
@@ -836,30 +841,41 @@ export default function ScanScreen() {
         onRequestClose={() => setPreviewVisible(false)}
       >
         <View style={styles.previewModalContainer}>
-          <View style={styles.previewModalContent}>
-            <View style={styles.previewModalHeader}>
-              <TouchableOpacity
-                onPress={() => setPreviewVisible(false)}
-                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              >
-                <X color="#fff" size={24} />
-              </TouchableOpacity>
-              <TouchableOpacity
-                onPress={() => {
-                  if (selectedPreviewImage) {
-                    removeDocument(scannedDocuments.find((doc) => doc.imageUri === selectedPreviewImage)?.id || "")
-                    setPreviewVisible(false)
-                  }
-                }}
-                hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
-              >
-                <Trash2 color="#ff4d4f" size={24} />
-              </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.previewModalOverlay}
+            activeOpacity={1}
+            onPress={() => setPreviewVisible(false)}
+          >
+            <View style={styles.previewModalContent}>
+              <View style={styles.previewModalHeader}>
+                <TouchableOpacity
+                  onPress={() => setPreviewVisible(false)}
+                  style={styles.previewModalButton}
+                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                >
+                  <X color="#fff" size={24} />
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => {
+                    if (selectedPreviewImage) {
+                      const docToDelete = scannedDocuments.find((doc) => doc.imageUri === selectedPreviewImage)
+                      if (docToDelete) {
+                        removeDocument(docToDelete.id)
+                      }
+                    }
+                  }}
+                  style={[styles.previewModalButton, styles.previewModalDeleteButton]}
+                  hitSlop={{ top: 15, bottom: 15, left: 15, right: 15 }}
+                >
+                  <Trash2 color="#fff" size={24} />
+                </TouchableOpacity>
+              </View>
+              {selectedPreviewImage && (
+                <Image source={{ uri: selectedPreviewImage }} style={styles.fullPreviewImage} resize
+Mode="contain" />
+              )}
             </View>
-            {selectedPreviewImage && (
-              <Image source={{ uri: selectedPreviewImage }} style={styles.fullPreviewImage} resizeMode="contain" />
-            )}
-          </View>
+          </TouchableOpacity>
         </View>
       </Modal>
     </View>
@@ -899,7 +915,6 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     textAlign: "center",
   },
-
   companiesList: {
     paddingVertical: 10,
   },
@@ -926,6 +941,7 @@ const styles = StyleSheet.create({
     width: 50,
     height: 50,
     borderRadius: 25,
+    backgroundColor: "#007AFF",
     marginRight: 16,
     justifyContent: "center",
     alignItems: "center",
@@ -970,7 +986,6 @@ const styles = StyleSheet.create({
     fontSize: 18,
     fontWeight: "600",
   },
-  // Radio button styles
   radioContainer: {
     flexDirection: "row",
     justifyContent: "center",
@@ -1013,7 +1028,6 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: "500",
   },
-  // Document subtype styles
   subtypeContainer: {
     flexDirection: "row",
     flexWrap: "wrap",
@@ -1086,7 +1100,7 @@ const styles = StyleSheet.create({
     flex: 1,
     justifyContent: "space-between",
     position: "relative",
-    zIndex: 100, // Ensure controls are above overlay
+    zIndex: 100,
   },
   cameraHeader: {
     flexDirection: "row",
@@ -1094,7 +1108,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     padding: 15,
     paddingTop: Platform.OS === "ios" ? 50 : 20,
-    zIndex: 100, // Ensure header is above overlay
+    zIndex: 100,
   },
   documentTypeIndicator: {
     flexDirection: "row",
@@ -1121,7 +1135,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 2,
     borderColor: "#fff",
-    zIndex: 100, // Ensure button is above overlay
+    zIndex: 100,
   },
   documentCountText: {
     color: "#fff",
@@ -1133,7 +1147,7 @@ const styles = StyleSheet.create({
     justifyContent: "space-around",
     alignItems: "center",
     paddingBottom: Platform.OS === "ios" ? 40 : 20,
-    zIndex: 100, // Ensure footer is above overlay
+    zIndex: 100,
     position: "relative",
   },
   cameraControlButton: {
@@ -1143,7 +1157,7 @@ const styles = StyleSheet.create({
     borderRadius: 25,
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 100, // Ensure button is above overlay
+    zIndex: 100,
   },
   saveButton: {
     backgroundColor: "#4CAF50",
@@ -1157,7 +1171,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.3,
     shadowRadius: 3,
     elevation: 10,
-    zIndex: 999, // Very high z-index to ensure it's clickable
+    zIndex: 999,
     position: "relative",
   },
   placeholderButton: {
@@ -1184,7 +1198,7 @@ const styles = StyleSheet.create({
     shadowOpacity: 0.5,
     shadowRadius: 10,
     elevation: 8,
-    zIndex: 100, // Ensure button is above overlay
+    zIndex: 100,
   },
   captureButtonFocused: {
     borderColor: "#00ff00",
@@ -1203,7 +1217,6 @@ const styles = StyleSheet.create({
     shadowRadius: 5,
     elevation: 4,
   },
-  // Overlay styles for camera
   overlay: {
     position: "absolute",
     height: "100%",
@@ -1211,26 +1224,26 @@ const styles = StyleSheet.create({
     zIndex: 1,
   },
   overlaySection: {
-    flex: 0.1, // Reduced from 0.15 to give more space to the scan area
+    flex: 0.1,
     backgroundColor: "rgba(0,0,0,0.6)",
   },
   middleSection: {
-    flex: 0.6, // Increased from 0.5 to make the scan area larger
+    flex: 0.6,
     flexDirection: "row",
   },
   bottomSection: {
-    flex: 0.3, // Reduced from 0.35 to give more space to the scan area
+    flex: 0.3,
     backgroundColor: "rgba(0,0,0,0.6)",
     justifyContent: "flex-start",
     alignItems: "center",
     paddingTop: 10,
   },
   overlaySide: {
-    flex: 0.05, // Reduced from 0.1 to make the scan area wider
+    flex: 0.05,
     backgroundColor: "rgba(0,0,0,0.6)",
   },
   documentFrame: {
-    flex: 0.9, // Increased from 0.8 to make the frame wider
+    flex: 0.9,
     borderWidth: 3,
     borderColor: "#ffffff",
     borderRadius: 12,
@@ -1287,7 +1300,6 @@ const styles = StyleSheet.create({
     borderRightWidth: 3,
     borderBottomRightRadius: 8,
   },
-  // Scan effect overlay
   scanEffect: {
     position: "absolute",
     top: 0,
@@ -1299,7 +1311,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     zIndex: 5,
   },
-  // Scanned documents preview
   scannedPreviewContainer: {
     width: "100%",
     paddingVertical: 10,
@@ -1311,12 +1322,15 @@ const styles = StyleSheet.create({
     marginRight: 10,
     position: "relative",
   },
+  previewImageContainer: {
+    borderRadius: 8,
+    overflow: "hidden",
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
   previewImage: {
     width: 70,
     height: 90,
-    borderRadius: 8,
-    borderWidth: 2,
-    borderColor: "#fff",
   },
   deletePreviewButton: {
     position: "absolute",
@@ -1330,10 +1344,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderColor: "#fff",
-    zIndex: 10, // Ensure button is above image
+    zIndex: 10,
   },
-  // Preview modal
   previewModalContainer: {
+    flex: 1,
+    backgroundColor: "transparent",
+  },
+  previewModalOverlay: {
     flex: 1,
     backgroundColor: "rgba(0,0,0,0.9)",
     justifyContent: "center",
@@ -1355,9 +1372,21 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     zIndex: 10,
   },
+  previewModalButton: {
+    backgroundColor: "rgba(0,0,0,0.5)",
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  previewModalDeleteButton: {
+    backgroundColor: "rgba(255,77,79,0.8)",
+  },
   fullPreviewImage: {
-    width: width,
+    width: width * 0.9,
     height: height * 0.7,
+    borderRadius: 12,
   },
   iconButton: {
     backgroundColor: "rgba(0,0,0,0.5)",
@@ -1366,7 +1395,7 @@ const styles = StyleSheet.create({
     borderRadius: 20,
     justifyContent: "center",
     alignItems: "center",
-    zIndex: 100, // Ensure button is above overlay
+    zIndex: 100,
   },
   companyLogoText: {
     color: "#fff",
