@@ -1,4 +1,4 @@
-'use client';
+"use client"
 
 import {
   View,
@@ -13,107 +13,104 @@ import {
   TextInput,
   Modal,
   ActivityIndicator,
-} from 'react-native';
-import { useState, useCallback, useRef, useEffect } from 'react';
-import * as FileSystem from 'expo-file-system';
-import * as IntentLauncher from 'expo-intent-launcher';
-import * as Sharing from 'expo-sharing';
-import { useFocusEffect, useRouter } from 'expo-router';
-import AsyncStorage from '@react-native-async-storage/async-storage';
-import { MoreVertical, Eye, Share2, Trash2, Edit, CheckCircle, Circle, X, Send } from 'lucide-react-native';
-import DeleteConfirmModal from '../components/DeleteConfirmModal';
-import DocumentItem from '../components/DocumentItem';
+} from "react-native"
+import { useState, useCallback, useRef, useEffect } from "react"
+import * as FileSystem from "expo-file-system"
+import * as IntentLauncher from "expo-intent-launcher"
+import * as Sharing from "expo-sharing"
+import { useFocusEffect, useRouter } from "expo-router"
+import AsyncStorage from "@react-native-async-storage/async-storage"
+import { MoreVertical, Eye, Share2, Trash2, Edit, CheckCircle, Circle, X, Send } from "lucide-react-native"
+import DeleteConfirmModal from "../components/DeleteConfirmModal"
+import DocumentItem from "../components/DocumentItem"
 
 // Add import for useDispatch and the saveDocument thunk
-import { useDispatch } from 'react-redux';
-import type { AppDispatch } from '@/store/store';
+import { useDispatch } from "react-redux"
+import type { AppDispatch } from "@/store/store"
 
 // Add the BASE_URL import at the top of the file
-import { BASE_URL } from '@/constants/config';
+import { BASE_URL } from "@/constants/config"
 
 // Add user state from Redux
-import { useSelector } from 'react-redux';
-import type { RootState } from '@/store/store';
+import { useSelector } from "react-redux"
+import type { RootState } from "@/store/store"
 
 // Extended SavedDocument type to include parsed data
 interface SavedDocument {
-  id: string;
-  title: string;
-  date: string;
-  thumbnail: string;
-  documentType: 'purchase' | 'sale' | undefined;
-  path?: string;
-  isPdf?: boolean;
-  isNew?: boolean;
-  timestamp?: number;
-  documentSubtype?: string;
-  companyName?: string;
+  id: string
+  title: string
+  date: string
+  thumbnail: string
+  documentType: "purchase" | "sale" | undefined
+  path?: string
+  isPdf?: boolean
+  isNew?: boolean
+  timestamp?: number
+  documentSubtype?: string
+  companyName?: string
 }
 
 // Key for storing viewed document IDs
-const VIEWED_DOCUMENTS_KEY = 'viewed_documents';
+const VIEWED_DOCUMENTS_KEY = "viewed_documents"
 
 // Mock documents for demonstration
 const MOCK_DOCUMENTS: SavedDocument[] = [
   {
-    id: '1',
-    title: 'Invoice #123',
-    date: '2024-02-20',
-    thumbnail:
-      'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300',
-    documentType: 'purchase',
-    documentSubtype: 'Invoice',
+    id: "1",
+    title: "Invoice #123",
+    date: "2024-02-20",
+    thumbnail: "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300",
+    documentType: "purchase",
+    documentSubtype: "Invoice",
   },
   {
-    id: '2',
-    title: 'Contract',
-    date: '2024-02-19',
-    thumbnail:
-      'https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300',
-    documentType: 'sale',
-    documentSubtype: 'Bill',
+    id: "2",
+    title: "Contract",
+    date: "2024-02-19",
+    thumbnail: "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300",
+    documentType: "sale",
+    documentSubtype: "Bill",
   },
-];
+]
 
-const { width, height } = Dimensions.get('window');
+const { width, height } = Dimensions.get("window")
 
 // Remove this placeholder function as we'll use the one from the document slice
 const uploadFile = (path: string) => {
   return async () => {
-    return 'YOUR_UPLOADED_FILE_URL';
-  };
-}; // Replace with your actual upload function
+    return "YOUR_UPLOADED_FILE_URL"
+  }
+} // Replace with your actual upload function
 
 export default function DocumentsScreen() {
-  const router = useRouter();
-  const [documents, setDocuments] = useState<SavedDocument[]>([]);
-  const [refreshing, setRefreshing] = useState(false);
-  const [selectedDocument, setSelectedDocument] =
-    useState<SavedDocument | null>(null);
-  const [deleteModalVisible, setDeleteModalVisible] = useState(false);
-  const [viewedDocuments, setViewedDocuments] = useState<string[]>([]);
-  const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null);
+  const router = useRouter()
+  const [documents, setDocuments] = useState<SavedDocument[]>([])
+  const [refreshing, setRefreshing] = useState(false)
+  const [selectedDocument, setSelectedDocument] = useState<SavedDocument | null>(null)
+  const [deleteModalVisible, setDeleteModalVisible] = useState(false)
+  const [viewedDocuments, setViewedDocuments] = useState<string[]>([])
+  const [activeDropdownId, setActiveDropdownId] = useState<string | null>(null)
 
   // Add state for rename modal
-  const [renameModalVisible, setRenameModalVisible] = useState(false);
-  const [newDocumentTitle, setNewDocumentTitle] = useState('');
+  const [renameModalVisible, setRenameModalVisible] = useState(false)
+  const [newDocumentTitle, setNewDocumentTitle] = useState("")
 
   // Add state for bottom action sheet
-  const [actionSheetVisible, setActionSheetVisible] = useState(false);
+  const [actionSheetVisible, setActionSheetVisible] = useState(false)
 
   // Add animation value for bottom sheet
-  const actionSheetAnimation = useRef(new Animated.Value(height)).current;
+  const actionSheetAnimation = useRef(new Animated.Value(height)).current
 
   // Add selection mode state
-  const [selectionMode, setSelectionMode] = useState(false);
-  const [selectedDocuments, setSelectedDocuments] = useState<string[]>([]);
-  const [batchSendingInProgress, setBatchSendingInProgress] = useState(false);
-  
+  const [selectionMode, setSelectionMode] = useState(false)
+  const [selectedDocuments, setSelectedDocuments] = useState<string[]>([])
+  const [batchSendingInProgress, setBatchSendingInProgress] = useState(false)
+
   // Add state for progress tracking
-  const [processingStatus, setProcessingStatus] = useState('');
-  const [currentFileIndex, setCurrentFileIndex] = useState(0);
-  const [totalFiles, setTotalFiles] = useState(0);
-  const [showProgressModal, setShowProgressModal] = useState(false);
+  const [processingStatus, setProcessingStatus] = useState("")
+  const [currentFileIndex, setCurrentFileIndex] = useState(0)
+  const [totalFiles, setTotalFiles] = useState(0)
+  const [showProgressModal, setShowProgressModal] = useState(false)
 
   // Add useEffect to handle animation
   useEffect(() => {
@@ -123,225 +120,201 @@ export default function DocumentsScreen() {
         friction: 8,
         tension: 40,
         useNativeDriver: true,
-      }).start();
+      }).start()
     } else {
       Animated.timing(actionSheetAnimation, {
         toValue: height,
         duration: 300,
         useNativeDriver: true,
-      }).start();
+      }).start()
     }
-  }, [actionSheetVisible]);
+  }, [actionSheetVisible])
 
   // Load viewed documents from AsyncStorage
   const loadViewedDocuments = async () => {
     try {
-      const storedViewedDocs = await AsyncStorage.getItem(VIEWED_DOCUMENTS_KEY);
+      const storedViewedDocs = await AsyncStorage.getItem(VIEWED_DOCUMENTS_KEY)
       if (storedViewedDocs) {
-        setViewedDocuments(JSON.parse(storedViewedDocs));
+        setViewedDocuments(JSON.parse(storedViewedDocs))
       }
     } catch (error) {
-      console.error('Error loading viewed documents:', error);
+      console.error("Error loading viewed documents:", error)
     }
-  };
+  }
 
   // Save viewed document to AsyncStorage
   const saveViewedDocument = async (documentId: string) => {
     try {
-      const updatedViewedDocs = [...viewedDocuments, documentId];
-      setViewedDocuments(updatedViewedDocs);
-      await AsyncStorage.setItem(
-        VIEWED_DOCUMENTS_KEY,
-        JSON.stringify(updatedViewedDocs)
-      );
+      const updatedViewedDocs = [...viewedDocuments, documentId]
+      setViewedDocuments(updatedViewedDocs)
+      await AsyncStorage.setItem(VIEWED_DOCUMENTS_KEY, JSON.stringify(updatedViewedDocs))
     } catch (error) {
-      console.error('Error saving viewed document:', error);
+      console.error("Error saving viewed document:", error)
     }
-  };
+  }
 
   // Inside the DocumentsScreen component, add:
-  const dispatch = useDispatch<AppDispatch>();
-  const [isSending, setIsSending] = useState(false);
+  const dispatch = useDispatch<AppDispatch>()
+  const [isSending, setIsSending] = useState(false)
 
-  // Fetch user data outside of conditional block
-  const { user } = useSelector((state: RootState) => state.auth);
-  // console.log('addd',user)
-  // const { selectedCompany } = useSelector(
-  //   (state: RootState) => state.bussiness
-  // );
-  // console.log(";CCC",selectedCompany)
+  // Fetch user data and selected company from Redux
+  const { user } = useSelector((state: RootState) => state.auth)
+  const { selectedCompany } = useSelector((state: RootState) => state.bussiness)
 
   // Load initial data
   useFocusEffect(
     useCallback(() => {
-      loadViewedDocuments();
-      loadSavedDocuments();
-    }, [viewedDocuments])
-  );
+      loadViewedDocuments()
+      loadSavedDocuments()
+    }, [viewedDocuments]),
+  )
 
   // Update the loadSavedDocuments function to handle the new folder structure
   const loadSavedDocuments = async () => {
     try {
-      const documentDir = FileSystem.documentDirectory;
+      const documentDir = FileSystem.documentDirectory
       if (!documentDir) {
-        setDocuments(MOCK_DOCUMENTS);
-        return;
+        setDocuments(MOCK_DOCUMENTS)
+        return
       }
 
       // Get all directories in the document directory
-      const allFiles = await FileSystem.readDirectoryAsync(documentDir);
+      const allFiles = await FileSystem.readDirectoryAsync(documentDir)
 
       // Filter for company folders (ending with "_documents")
-      const companyFolders = allFiles.filter((file) =>
-        file.endsWith('_documents')
-      );
+      const companyFolders = allFiles.filter((file) => file.endsWith("_documents"))
 
       if (companyFolders.length === 0) {
         // If no company folders, check for PDFs in the root directory (backward compatibility)
-        const rootFiles = allFiles.filter((file) => file.endsWith('.pdf'));
+        const rootFiles = allFiles.filter((file) => file.endsWith(".pdf"))
         if (rootFiles.length === 0) {
-          setDocuments(MOCK_DOCUMENTS);
-          return;
+          setDocuments(MOCK_DOCUMENTS)
+          return
         }
 
         // Process PDFs in root directory
-        const rootDocs = await processFilesInDirectory(documentDir, rootFiles);
-        setDocuments(rootDocs);
-        return;
+        const rootDocs = await processFilesInDirectory(documentDir, rootFiles)
+        setDocuments(rootDocs)
+        return
       }
 
-      let allDocuments: SavedDocument[] = [];
+      let allDocuments: SavedDocument[] = []
 
       // Iterate through each company folder
       for (const companyFolder of companyFolders) {
         try {
           // Get company name from folder name
-          const companyName = companyFolder
-            .replace('_documents', '')
-            .replace(/_/g, ' ');
+          const companyName = companyFolder.replace("_documents", "").replace(/_/g, " ")
 
           // Get files in the company folder
-          const folderPath = `${documentDir}${companyFolder}/`;
-          const files = await FileSystem.readDirectoryAsync(folderPath);
-          const pdfFiles = files.filter((file) => file.endsWith('.pdf'));
+          const folderPath = `${documentDir}${companyFolder}/`
+          const files = await FileSystem.readDirectoryAsync(folderPath)
+          const pdfFiles = files.filter((file) => file.endsWith(".pdf"))
 
           if (pdfFiles.length > 0) {
             // Process each PDF file in this company folder
-            const companyDocs = await processFilesInDirectory(
-              folderPath,
-              pdfFiles,
-              companyName
-            );
-            allDocuments = [...allDocuments, ...companyDocs];
+            const companyDocs = await processFilesInDirectory(folderPath, pdfFiles, companyName)
+            allDocuments = [...allDocuments, ...companyDocs]
           }
         } catch (error) {
-          console.error(
-            `Error processing company folder ${companyFolder}:`,
-            error
-          );
+          console.error(`Error processing company folder ${companyFolder}:`, error)
         }
       }
 
       // If no documents were found in the company folders, fall back to the old method
       if (allDocuments.length === 0) {
-        const files = await FileSystem.readDirectoryAsync(documentDir);
-        const pdfFiles = files.filter((file) => file.endsWith('.pdf'));
+        const files = await FileSystem.readDirectoryAsync(documentDir)
+        const pdfFiles = files.filter((file) => file.endsWith(".pdf"))
 
         if (pdfFiles.length === 0) {
-          setDocuments(MOCK_DOCUMENTS);
-          return;
+          setDocuments(MOCK_DOCUMENTS)
+          return
         }
 
-        const rootDocs = await processFilesInDirectory(documentDir, pdfFiles);
-        allDocuments = rootDocs;
+        const rootDocs = await processFilesInDirectory(documentDir, pdfFiles)
+        allDocuments = rootDocs
       }
 
       // Sort documents by timestamp (newest first)
       const sortedDocs = [...allDocuments].sort((a, b) => {
-        return b.timestamp! - a.timestamp!;
-      });
+        return b.timestamp! - a.timestamp!
+      })
 
-      setDocuments(sortedDocs);
+      setDocuments(sortedDocs)
     } catch (error) {
-      console.error('Error loading documents:', error);
-      setDocuments(MOCK_DOCUMENTS);
+      console.error("Error loading documents:", error)
+      setDocuments(MOCK_DOCUMENTS)
     }
-  };
+  }
 
   // Helper function to process files in a directory
   const processFilesInDirectory = async (
     directoryPath: string,
     files: string[],
-    companyPrefix?: string
+    companyPrefix?: string,
   ): Promise<SavedDocument[]> => {
     return await Promise.all(
       files.map(async (file) => {
-        const fileInfo = await FileSystem.getInfoAsync(directoryPath + file);
-        const date = new Date(
-          fileInfo.modificationTime
-            ? fileInfo.modificationTime * 1000
-            : Date.now()
-        );
+        const fileInfo = await FileSystem.getInfoAsync(directoryPath + file)
+        const date = new Date(fileInfo.modificationTime ? fileInfo.modificationTime * 1000 : Date.now())
 
         // Extract title from filename (remove timestamp and .pdf)
-        let title = file.replace('.pdf', '');
+        let title = file.replace(".pdf", "")
 
         // Determine document type from filename
-        let documentType: 'purchase' | 'sale' | undefined;
-        let documentSubtype = 'General';
+        let documentType: "purchase" | "sale" | undefined
+        let documentSubtype = "General"
 
-        if (title.toLowerCase().includes('purchase')) {
-          documentType = 'purchase';
-
-          // Extract subtype
-          if (title.includes('Invoice')) documentSubtype = 'Invoice';
-          else if (title.includes('Bill')) documentSubtype = 'Bill';
-          else if (title.includes('WH1')) documentSubtype = 'WH1';
-          else if (title.includes('WH2')) documentSubtype = 'WH2';
-        } else if (title.toLowerCase().includes('sale')) {
-          documentType = 'sale';
+        if (title.toLowerCase().includes("purchase")) {
+          documentType = "purchase"
 
           // Extract subtype
-          if (title.includes('Invoice')) documentSubtype = 'Invoice';
-          else if (title.includes('Bill')) documentSubtype = 'Bill';
-          else if (title.includes('GV1')) documentSubtype = 'GV1';
-          else if (title.includes('GV2')) documentSubtype = 'GV2';
+          if (title.includes("Invoice")) documentSubtype = "Invoice"
+          else if (title.includes("Bill")) documentSubtype = "Bill"
+          else if (title.includes("WH1")) documentSubtype = "WH1"
+          else if (title.includes("WH2")) documentSubtype = "WH2"
+        } else if (title.toLowerCase().includes("sale")) {
+          documentType = "sale"
+
+          // Extract subtype
+          if (title.includes("Invoice")) documentSubtype = "Invoice"
+          else if (title.includes("Bill")) documentSubtype = "Bill"
+          else if (title.includes("GV1")) documentSubtype = "GV1"
+          else if (title.includes("GV2")) documentSubtype = "GV2"
         }
 
-        const parts = title.split('_');
-        let timestamp: number | null = null;
+        const parts = title.split("_")
+        let timestamp: number | null = null
 
         // Try to extract timestamp from filename
         if (parts.length > 1) {
-          const lastPart = parts[parts.length - 1];
+          const lastPart = parts[parts.length - 1]
           if (!isNaN(Number(lastPart))) {
-            timestamp = Number(lastPart);
+            timestamp = Number(lastPart)
             // Remove the timestamp part from title
-            title = parts.slice(0, -1).join('_');
+            title = parts.slice(0, -1).join("_")
           }
         }
 
         // Generate a thumbnail based on document type
         const thumbnail =
-          documentType === 'purchase'
-            ? 'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300'
-            : 'https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300';
+          documentType === "purchase"
+            ? "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
+            : "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
 
         // Create a unique ID that includes the file path
-        const id = `pdf-${directoryPath}-${file}`;
+        const id = `pdf-${directoryPath}-${file}`
 
         // Determine if this is a new document
-        const isNew = !viewedDocuments.includes(id);
+        const isNew = !viewedDocuments.includes(id)
 
         // If we have a company prefix, add it to the title
-        const displayTitle = companyPrefix
-          ? `${companyPrefix} - ${documentSubtype}`
-          : title;
+        const displayTitle = companyPrefix ? `${companyPrefix} - ${documentSubtype}` : title
 
         return {
           id,
           title: displayTitle,
-          date: date.toISOString().split('T')[0],
+          date: date.toISOString().split("T")[0],
           thumbnail,
           path: directoryPath + file,
           isPdf: true,
@@ -350,145 +323,138 @@ export default function DocumentsScreen() {
           isNew,
           timestamp: timestamp || fileInfo.modificationTime * 1000,
           companyName: companyPrefix,
-        };
-      })
-    );
-  };
+        }
+      }),
+    )
+  }
 
   // Open document with external PDF viewer
   const openDocument = async (document: SavedDocument) => {
     try {
       if (!document.path) {
-        console.log('No document path available');
-        return;
+        console.log("No document path available")
+        return
       }
 
-      console.log('Opening document:', document.path);
+      console.log("Opening document:", document.path)
 
       // Mark document as viewed
       if (document.isNew) {
-        await saveViewedDocument(document.id);
+        await saveViewedDocument(document.id)
 
         // Update the document in the list to remove "NEW" badge
-        setDocuments((prevDocs) =>
-          prevDocs.map((doc) =>
-            doc.id === document.id ? { ...doc, isNew: false } : doc
-          )
-        );
+        setDocuments((prevDocs) => prevDocs.map((doc) => (doc.id === document.id ? { ...doc, isNew: false } : doc)))
       }
 
-      if (Platform.OS === 'ios') {
+      if (Platform.OS === "ios") {
         // On iOS, use Sharing.shareAsync to open the PDF
         await Sharing.shareAsync(document.path, {
-          UTI: 'com.adobe.pdf',
+          UTI: "com.adobe.pdf",
           dialogTitle: `Open ${document.title}`,
-        });
+        })
       } else {
         // On Android, use IntentLauncher to open the PDF
-        const cUri = await FileSystem.getContentUriAsync(document.path);
-        await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+        const cUri = await FileSystem.getContentUriAsync(document.path)
+        await IntentLauncher.startActivityAsync("android.intent.action.VIEW", {
           data: cUri,
           flags: 1,
-          type: 'application/pdf',
-        });
+          type: "application/pdf",
+        })
       }
     } catch (error) {
-      console.error('Error opening document:', error);
+      console.error("Error opening document:", error)
     }
-  };
+  }
 
   // Replace the toggleDropdown function with this
   const toggleDropdown = (documentId: string) => {
-    setSelectedDocument(documents.find((doc) => doc.id === documentId) || null);
-    setActionSheetVisible(true);
-    setActiveDropdownId(null); // Clear any active dropdown
-  };
+    setSelectedDocument(documents.find((doc) => doc.id === documentId) || null)
+    setActionSheetVisible(true)
+    setActiveDropdownId(null) // Clear any active dropdown
+  }
 
   // Share document
   const shareDocument = async (document: SavedDocument) => {
-    if (!document.path) return;
+    if (!document.path) return
 
     try {
-      setActiveDropdownId(null);
-      await Sharing.shareAsync(document.path);
+      setActiveDropdownId(null)
+      await Sharing.shareAsync(document.path)
     } catch (error) {
-      console.error('Error sharing document:', error);
+      console.error("Error sharing document:", error)
     }
-  };
+  }
 
   // Show delete confirmation
   const showDeleteConfirmation = (document: SavedDocument) => {
-    setSelectedDocument(document);
-    setActiveDropdownId(null);
-    setDeleteModalVisible(true);
-  };
+    setSelectedDocument(document)
+    setActiveDropdownId(null)
+    setDeleteModalVisible(true)
+  }
 
   // Delete document
   const deleteDocument = async () => {
-    if (!selectedDocument?.path) return;
+    if (!selectedDocument?.path) return
 
     try {
       // Delete the file from the file system
-      await FileSystem.deleteAsync(selectedDocument.path);
+      await FileSystem.deleteAsync(selectedDocument.path)
 
       // Remove the document from the state
-      setDocuments((currentDocs) =>
-        currentDocs.filter((doc) => doc.id !== selectedDocument.id)
-      );
+      setDocuments((currentDocs) => currentDocs.filter((doc) => doc.id !== selectedDocument.id))
 
       // Close the modal
-      setDeleteModalVisible(false);
-      setSelectedDocument(null);
+      setDeleteModalVisible(false)
+      setSelectedDocument(null)
     } catch (error) {
-      console.error('Error deleting document:', error);
-      setDeleteModalVisible(false);
+      console.error("Error deleting document:", error)
+      setDeleteModalVisible(false)
     }
-  };
+  }
 
   // Show rename modal
   const showRenameModal = (document: SavedDocument) => {
-    setSelectedDocument(document);
-    setNewDocumentTitle(document.title);
-    setRenameModalVisible(true);
-    setActionSheetVisible(false);
-  };
+    setSelectedDocument(document)
+    setNewDocumentTitle(document.title)
+    setRenameModalVisible(true)
+    setActionSheetVisible(false)
+  }
 
   // Rename document
   const renameDocument = async () => {
-    if (!selectedDocument?.path || !newDocumentTitle.trim()) return;
+    if (!selectedDocument?.path || !newDocumentTitle.trim()) return
 
     try {
-      const documentDir = FileSystem.documentDirectory;
-      if (!documentDir) return;
+      const documentDir = FileSystem.documentDirectory
+      if (!documentDir) return
 
       // Get the old file name and path
-      const oldPath = selectedDocument.path;
-      const oldFileName = oldPath.split('/').pop() || '';
+      const oldPath = selectedDocument.path
+      const oldFileName = oldPath.split("/").pop() || ""
 
       // Create new file name with the same extension and type prefixes
-      let newFileName = oldFileName;
+      let newFileName = oldFileName
 
-      if (selectedDocument.documentType === 'purchase') {
-        newFileName = `purchase_${newDocumentTitle}_${Date.now()}.pdf`;
-      } else if (selectedDocument.documentType === 'sale') {
-        newFileName = `sale_${newDocumentTitle}_${Date.now()}.pdf`;
+      if (selectedDocument.documentType === "purchase") {
+        newFileName = `purchase_${newDocumentTitle}_${Date.now()}.pdf`
+      } else if (selectedDocument.documentType === "sale") {
+        newFileName = `sale_${newDocumentTitle}_${Date.now()}.pdf`
       } else {
         // If no type, just replace the title part
-        newFileName = `${newDocumentTitle}_${Date.now()}.pdf`;
+        newFileName = `${newDocumentTitle}_${Date.now()}.pdf`
       }
 
       // Determine the new path - keep in the same folder
-      const newPath =
-        oldPath.substring(0, oldPath.lastIndexOf('/') + 1) + newFileName;
+      const newPath = oldPath.substring(0, oldPath.lastIndexOf("/") + 1) + newFileName
 
       // Copy the file to the new path
       await FileSystem.copyAsync({
         from: oldPath,
         to: newPath,
-      });
+      })
 
       // Delete the old file
-      await FileSystem.deleteAsync(oldPath);
+      await FileSystem.deleteAsync(oldPath)
 
       // Update the document in state
       setDocuments((prevDocs) =>
@@ -500,367 +466,360 @@ export default function DocumentsScreen() {
                 title: newDocumentTitle,
                 path: newPath,
               }
-            : doc
-        )
-      );
+            : doc,
+        ),
+      )
 
       // Close the modal
-      setRenameModalVisible(false);
-      setSelectedDocument(null);
+      setRenameModalVisible(false)
+      setSelectedDocument(null)
 
-      Alert.alert('Success', 'Document renamed successfully');
+      Alert.alert("Success", "Document renamed successfully")
     } catch (error) {
-      console.error('Error renaming document:', error);
-      Alert.alert('Error', 'Failed to rename document');
+      console.error("Error renaming document:", error)
+      Alert.alert("Error", "Failed to rename document")
     }
-  };
+  }
 
   // Upload a single file and get its URL
   const uploadSingleFile = async (filePath: string, token: string): Promise<string> => {
     // Create a FormData object to send the file
-    const formData = new FormData();
+    const formData = new FormData()
 
     // Get the file name from the path
-    const fileName = filePath.split('/').pop() || 'document.pdf';
+    const fileName = filePath.split("/").pop() || "document.pdf"
 
-    console.log(`[UPLOAD] Starting upload for file: ${fileName}`);
+    console.log(`[UPLOAD] Starting upload for file: ${fileName}`)
 
     // Append the file to the FormData
-    formData.append('files', {
+    formData.append("files", {
       uri: filePath,
       name: fileName,
-      type: 'application/pdf',
-    } as any);
+      type: "application/pdf",
+    } as any)
 
-    console.log(`[UPLOAD] Sending request to: http://51.21.9.171:5001/api/v1/storage/upload/`);
-    
+    console.log(`[UPLOAD] Sending request to: http://51.21.9.171:5001/api/v1/storage/upload/`)
+
     // Upload the file to the server
-    const uploadResponse = await fetch(
-      `http://51.21.9.171:5001/api/v1/storage/upload/`,
-      {
-        method: 'POST',
-        body: formData,
-        headers: {
-          Authorization: `Bearer ${token}`,
-          'Content-Type': 'multipart/form-data',
-        },
-      }
-    );
+    const uploadResponse = await fetch(`http://51.21.9.171:5001/api/v1/storage/upload/`, {
+      method: "POST",
+      body: formData,
+      headers: {
+        Authorization: `Bearer ${token}`,
+        "Content-Type": "multipart/form-data",
+      },
+    })
 
-    console.log(`[UPLOAD] Response status: ${uploadResponse.status}`);
+    console.log(`[UPLOAD] Response status: ${uploadResponse.status}`)
 
     if (!uploadResponse.ok) {
-      const errorText = await uploadResponse.text();
-      console.log(`[UPLOAD] Error: ${errorText}`);
-      throw new Error(`File upload failed: ${errorText}`);
+      const errorText = await uploadResponse.text()
+      console.log(`[UPLOAD] Error: ${errorText}`)
+      throw new Error(`File upload failed: ${errorText}`)
     }
 
-    const uploadResult = await uploadResponse.json();
-    console.log(`[UPLOAD] Response data: ${JSON.stringify(uploadResult)}`);
-    
+    const uploadResult = await uploadResponse.json()
+    console.log(`[UPLOAD] Response data: ${JSON.stringify(uploadResult)}`)
+
     // Get the file URL from the response
-    const fileUrl =
-      uploadResult.uploadedFiles?.[0]?.url ||
-      uploadResult.uploadedFiles?.[0]?.fileName;
+    const fileUrl = uploadResult.uploadedFiles?.[0]?.url || uploadResult.uploadedFiles?.[0]?.fileName
 
     if (!fileUrl) {
-      console.log(`[UPLOAD] Error: No URL in response`);
-      throw new Error('File upload response does not contain a URL');
+      console.log(`[UPLOAD] Error: No URL in response`)
+      throw new Error("File upload response does not contain a URL")
     }
 
-    const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
-    console.log(`[UPLOAD] Successfully uploaded. URL: ${fullUrl}`);
+    const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`
+    console.log(`[UPLOAD] Successfully uploaded. URL: ${fullUrl}`)
 
-    return fileUrl;
-  };
+    return fileUrl
+  }
 
   // Update the sendDocumentToAPI function to first upload the file and then send the URL
   const sendDocumentToAPI = async (document: SavedDocument) => {
-    if (!document.path) return;
+    if (!document.path) return
 
     try {
-      setIsSending(true);
-      setActionSheetVisible(false);
+      setIsSending(true)
+      setActionSheetVisible(false)
 
       // Get the auth token
-      const token = await AsyncStorage.getItem('token');
+      const token = await AsyncStorage.getItem("token")
       if (!token) {
-        Alert.alert('Error', 'No authentication token available');
-        return;
+        Alert.alert("Error", "No authentication token available")
+        return
       }
 
       // First upload the file to get a URL
-      console.log('[SEND] Uploading file:', document.path);
-      const fileUrl = await uploadSingleFile(document.path, token);
-      const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
-      console.log('[SEND] Uploaded file URL:', fullUrl);
+      console.log("[SEND] Uploading file:", document.path)
+      const fileUrl = await uploadSingleFile(document.path, token)
+      const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`
+      console.log("[SEND] Uploaded file URL:", fullUrl)
 
       // Create the payload with the specified JSON structure
       const payload = {
-        name: document.title || 'Initial Doc',
+        name: document.title || "Initial Doc",
         files: [
           {
             url: fullUrl,
-            type: document.documentSubtype || 'Receipt',
+            type: document.documentSubtype || "Receipt",
           },
         ],
-        transaction_type:
-          document.documentType === 'sale' ? 'Sales' : 'Purchase',
-        user_id: user?.id || 2,
-      };
+        service_type: "Services",
+        amount: 200,
+        vat: 20,
+        transaction_type: document.documentType === "sale" ? "Sales" : "Purchase",
+        user_id: selectedCompany?.id || user?.id || 2, // Use company ID if available, fall back to user ID
+      }
 
-      console.log('[SEND] Sending payload:', JSON.stringify(payload));
-      console.log('[SEND] Sending to:', `${BASE_URL}/transactions/minimal-create/`);
+      console.log("[SEND] Using company ID:", selectedCompany?.id)
+      console.log("[SEND] Sending payload:", JSON.stringify(payload))
+      console.log("[SEND] Sending to:", `${BASE_URL}/transactions/minimal-create/`)
 
       // Send the payload to the server
       const response = await fetch(`${BASE_URL}/transactions/minimal-create/`, {
-        method: 'POST',
+        method: "POST",
         headers: {
-          'Content-Type': 'application/json',
+          "Content-Type": "application/json",
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify(payload),
-      });
+      })
 
-      console.log('[SEND] Response status:', response.status);
+      console.log("[SEND] Response status:", response.status)
 
       if (!response.ok) {
-        const responseText = await response.text();
-        console.log('[SEND] Response error:', responseText);
-        throw new Error('Failed to send document to server');
+        const responseText = await response.text()
+        console.log("[SEND] Response error:", responseText)
+        throw new Error("Failed to send document to server")
       }
 
-      const responseData = await response.json();
-      console.log('[SEND] Response data:', JSON.stringify(responseData));
+      const responseData = await response.json()
+      console.log("[SEND] Response data:", JSON.stringify(responseData))
 
-      Alert.alert(
-        'Success',
-        `Document sent successfully for\nURL: ${fullUrl}`
-      );
+      Alert.alert("Success", `Document sent successfully for\nURL: ${fullUrl}`)
     } catch (error) {
-      console.error('[SEND] Error sending document:', error);
-      Alert.alert('Error', `Failed to send document: ${error.message}`);
+      console.error("[SEND] Error sending document:", error)
+      Alert.alert("Error", `Failed to send document: ${error.message}`)
     } finally {
-      setIsSending(false);
+      setIsSending(false)
     }
-  };
+  }
 
   // Send multiple documents
   const sendMultipleDocuments = async () => {
     if (selectedDocuments.length === 0) {
-      Alert.alert('No Documents Selected', 'Please select at least one document to send.');
-      return;
+      Alert.alert("No Documents Selected", "Please select at least one document to send.")
+      return
     }
 
     try {
-      setBatchSendingInProgress(true);
-      setShowProgressModal(true);
+      setBatchSendingInProgress(true)
+      setShowProgressModal(true)
 
       // Get the auth token
-      const token = await AsyncStorage.getItem('token');
+      const token = await AsyncStorage.getItem("token")
       if (!token) {
-        Alert.alert('Error', 'No authentication token available');
-        setShowProgressModal(false);
-        return;
+        Alert.alert("Error", "No authentication token available")
+        setShowProgressModal(false)
+        return
       }
 
       // Get the selected document objects
-      const docsToSend = documents.filter(doc => 
-        selectedDocuments.includes(doc.id) && doc.path
-      );
+      const docsToSend = documents.filter((doc) => selectedDocuments.includes(doc.id) && doc.path)
 
       if (docsToSend.length === 0) {
-        Alert.alert('Error', 'No valid documents selected');
-        setShowProgressModal(false);
-        return;
+        Alert.alert("Error", "No valid documents selected")
+        setShowProgressModal(false)
+        return
       }
 
-      console.log(`[BATCH] Starting batch upload of ${docsToSend.length} documents`);
-      
+      console.log(`[BATCH] Starting batch upload of ${docsToSend.length} documents`)
+
       // Set total files for progress tracking
-      setTotalFiles(docsToSend.length);
-      setCurrentFileIndex(0);
+      setTotalFiles(docsToSend.length)
+      setCurrentFileIndex(0)
 
       // Upload all files and collect their URLs
-      const results = [];
-      const failedDocs = [];
-      const uploadedUrls = [];
+      const results = []
+      const failedDocs = []
+      const uploadedUrls = []
 
       for (let i = 0; i < docsToSend.length; i++) {
-        const doc = docsToSend[i];
-        setCurrentFileIndex(i + 1);
-        setProcessingStatus(`Uploading ${doc.title}...`);
-        
+        const doc = docsToSend[i]
+        setCurrentFileIndex(i + 1)
+        setProcessingStatus(`Uploading ${doc.title}...`)
+
         try {
-          console.log(`[BATCH] Processing document ${i+1}/${docsToSend.length}: ${doc.title}`);
-          console.log(`[BATCH] File path: ${doc.path}`);
-          
+          console.log(`[BATCH] Processing document ${i + 1}/${docsToSend.length}: ${doc.title}`)
+          console.log(`[BATCH] File path: ${doc.path}`)
+
           // Upload the file and get its URL
-          setProcessingStatus(`Uploading file ${i+1}/${docsToSend.length}...`);
-          const fileUrl = await uploadSingleFile(doc.path!, token);
-          const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
-          
-          console.log(`[BATCH] Successfully uploaded file ${i+1}. URL: ${fullUrl}`);
-          
+          setProcessingStatus(`Uploading file ${i + 1}/${docsToSend.length}...`)
+          const fileUrl = await uploadSingleFile(doc.path!, token)
+          const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`
+
+          console.log(`[BATCH] Successfully uploaded file ${i + 1}. URL: ${fullUrl}`)
+
           uploadedUrls.push({
             url: fullUrl,
-            type: doc.documentSubtype || 'Receipt',
-          });
-          
+            type: doc.documentSubtype || "Receipt",
+          })
+
           results.push({
             title: doc.title,
             url: fullUrl,
-            success: true
-          });
-          
-          console.log(`[BATCH] Added to batch: ${doc.title} with URL: ${fullUrl}`);
+            success: true,
+          })
+
+          console.log(`[BATCH] Added to batch: ${doc.title} with URL: ${fullUrl}`)
         } catch (error) {
-          console.error(`[BATCH] Error uploading document ${doc.title}:`, error);
-          failedDocs.push(doc.title);
+          console.error(`[BATCH] Error uploading document ${doc.title}:`, error)
+          failedDocs.push(doc.title)
         }
       }
 
       // If we have any successfully uploaded files, send them as a batch
       if (uploadedUrls.length > 0) {
-        setProcessingStatus('Sending batch to server...');
-        console.log(`[BATCH] All files uploaded. Sending batch of ${uploadedUrls.length} files to server`);
-        
+        setProcessingStatus("Sending batch to server...")
+        console.log(`[BATCH] All files uploaded. Sending batch of ${uploadedUrls.length} files to server`)
+
         // Create the payload with all files
         const payload = {
           name: `Batch Upload (${uploadedUrls.length} files)`,
           files: uploadedUrls,
-          transaction_type: 'Purchase', // Default to Purchase, could be made smarter
-          user_id: user?.id || 2,
-        };
+          service_type: "Services",
+          amount: 200,
+          vat: 20,
+          transaction_type: "Purchase", // Default to Purchase, could be made smarter
+          user_id: selectedCompany?.id || user?.id || 2, // Use company ID if available, fall back to user ID
+        }
 
-        console.log(`[BATCH] Sending payload to ${BASE_URL}/transactions/minimal-create/:`);
-        console.log(JSON.stringify(payload, null, 2));
+        console.log(`[BATCH] Sending payload to ${BASE_URL}/transactions/minimal-create/:`)
+        console.log(JSON.stringify(payload, null, 2))
 
         // Send the payload to the server
         const response = await fetch(`${BASE_URL}/transactions/minimal-create/`, {
-          method: 'POST',
+          method: "POST",
           headers: {
-            'Content-Type': 'application/json',
+            "Content-Type": "application/json",
             Authorization: `Bearer ${token}`,
           },
           body: JSON.stringify(payload),
-        });
+        })
 
-        console.log(`[BATCH] Server response status: ${response.status}`);
+        console.log(`[BATCH] Server response status: ${response.status}`)
 
         if (!response.ok) {
-          const responseText = await response.text();
-          console.log(`[BATCH] Server response error: ${responseText}`);
-          throw new Error('Failed to send documents to server');
+          const responseText = await response.text()
+          console.log(`[BATCH] Server response error: ${responseText}`)
+          throw new Error("Failed to send documents to server")
         }
 
-        const responseData = await response.json();
-        console.log(`[BATCH] Server response data: ${JSON.stringify(responseData, null, 2)}`);
-        console.log(`[BATCH] Batch sending completed successfully`);
+        const responseData = await response.json()
+        console.log(`[BATCH] Server response data: ${JSON.stringify(responseData, null, 2)}`)
+        console.log(`[BATCH] Batch sending completed successfully`)
       }
 
       // Exit selection mode
-      setSelectionMode(false);
-      setSelectedDocuments([]);
-      setShowProgressModal(false);
+      setSelectionMode(false)
+      setSelectedDocuments([])
+      setShowProgressModal(false)
 
       // Show results
       if (results.length > 0) {
         if (failedDocs.length > 0) {
           Alert.alert(
-            'Partial Success',
-            `Successfully sent ${results.length} document(s).\n\nFailed to send: ${failedDocs.join(', ')}`
-          );
+            "Partial Success",
+            `Successfully sent ${results.length} document(s).\n\nFailed to send: ${failedDocs.join(", ")}`,
+          )
         } else {
-          Alert.alert(
-            'Success',
-            `Successfully sent ${results.length} document(s) as a batch.`
-          );
+          Alert.alert("Success", `Successfully sent ${results.length} document(s).`)
         }
-        
+
         // Log all URLs for reference
-        console.log('[BATCH] Summary of all sent documents:');
+        console.log("[BATCH] Summary of all sent documents:")
         results.forEach((result, index) => {
-          console.log(`[BATCH] ${index+1}. ${result.title}: ${result.url}`);
-        });
+          console.log(`[BATCH] ${index + 1}. ${result.title}: ${result.url}`)
+        })
       } else {
-        Alert.alert('Error', 'Failed to send any documents.');
+        Alert.alert("Error", "Failed to send any documents.")
       }
     } catch (error) {
-      console.error('[BATCH] Error in batch send:', error);
-      Alert.alert('Error', `Failed to send documents: ${error.message}`);
+      console.error("[BATCH] Error in batch send:", error)
+      Alert.alert("Error", `Failed to send documents: ${error.message}`)
     } finally {
-      setBatchSendingInProgress(false);
-      setShowProgressModal(false);
+      setBatchSendingInProgress(false)
+      setShowProgressModal(false)
     }
-  };
+  }
 
   // Toggle selection mode
   const toggleSelectionMode = () => {
-    setSelectionMode(!selectionMode);
-    setSelectedDocuments([]);
-  };
+    setSelectionMode(!selectionMode)
+    setSelectedDocuments([])
+  }
 
   // Toggle document selection
   const toggleDocumentSelection = (documentId: string) => {
-    setSelectedDocuments(prev => {
+    setSelectedDocuments((prev) => {
       if (prev.includes(documentId)) {
-        return prev.filter(id => id !== documentId);
+        return prev.filter((id) => id !== documentId)
       } else {
-        return [...prev, documentId];
+        return [...prev, documentId]
       }
-    });
-  };
+    })
+  }
 
   // Edit document
   const editDocument = (document: SavedDocument) => {
-    setActionSheetVisible(false);
+    setActionSheetVisible(false)
     // Navigate to edit screen with document details
     router.push({
-      pathname: '/document-edit',
+      pathname: "/document-edit",
       params: { documentId: document.id },
-    });
-  };
+    })
+  }
 
   // Add pages to document
   const addPagesToDocument = (document: SavedDocument) => {
-    setActionSheetVisible(false);
+    setActionSheetVisible(false)
     // Navigate to scan screen with context of the existing document
     router.push({
-      pathname: '/scan-flow',
+      pathname: "/scan-flow",
       params: {
         existingDocumentId: document.id,
         documentType: document.documentType,
         documentSubtype: document.documentSubtype,
       },
-    });
-  };
+    })
+  }
 
   const handleScanPress = () => {
-    router.push('/scan-flow');
-  };
+    router.push("/scan-flow")
+  }
 
   // Handle long press on document item - CORRECTED to activate selection mode
   const handleLongPress = (documentId: string) => {
     // Enter selection mode if not already in it
     if (!selectionMode) {
-      setSelectionMode(true);
-      setSelectedDocuments([documentId]);
+      setSelectionMode(true)
+      setSelectedDocuments([documentId])
     }
-  };
+  }
 
   // Handle document item press based on current mode
   const handleDocumentPress = (document: SavedDocument) => {
     if (selectionMode) {
-      toggleDocumentSelection(document.id);
+      toggleDocumentSelection(document.id)
     } else {
-      openDocument(document);
+      openDocument(document)
     }
-  };
+  }
 
   const renderItem = ({ item }: { item: SavedDocument }) => {
-    const isSelected = selectedDocuments.includes(item.id);
-    
+    const isSelected = selectedDocuments.includes(item.id)
+
     return (
       <TouchableOpacity
         style={styles.documentContainer}
@@ -871,14 +830,10 @@ export default function DocumentsScreen() {
       >
         {selectionMode && (
           <View style={styles.selectionIndicator}>
-            {isSelected ? (
-              <CheckCircle size={24} color="#007AFF" />
-            ) : (
-              <Circle size={24} color="#999" />
-            )}
+            {isSelected ? <CheckCircle size={24} color="#007AFF" /> : <Circle size={24} color="#999" />}
           </View>
         )}
-        
+
         <View style={[styles.documentWrapper, selectionMode && styles.documentWrapperWithSelection]}>
           <DocumentItem
             title={item.title}
@@ -894,17 +849,14 @@ export default function DocumentsScreen() {
 
         {!selectionMode && (
           <View style={styles.actionsContainer}>
-            <TouchableOpacity
-              style={styles.menuButton}
-              onPress={() => toggleDropdown(item.id)}
-            >
+            <TouchableOpacity style={styles.menuButton} onPress={() => toggleDropdown(item.id)}>
               <MoreVertical size={20} color="#666" />
             </TouchableOpacity>
           </View>
         )}
       </TouchableOpacity>
-    );
-  };
+    )
+  }
 
   return (
     <View style={styles.container}>
@@ -912,29 +864,22 @@ export default function DocumentsScreen() {
       {selectionMode && (
         <View style={styles.selectionHeader}>
           <View style={styles.selectionHeaderLeft}>
-            <TouchableOpacity 
-              style={styles.selectionCloseButton}
-              onPress={toggleSelectionMode}
-            >
+            <TouchableOpacity style={styles.selectionCloseButton} onPress={toggleSelectionMode}>
               <X size={24} color="#007AFF" />
             </TouchableOpacity>
-            <Text style={styles.selectionHeaderTitle}>
-              {selectedDocuments.length} selected
-            </Text>
+            <Text style={styles.selectionHeaderTitle}>{selectedDocuments.length} selected</Text>
           </View>
-          
-          <TouchableOpacity 
+
+          <TouchableOpacity
             style={[
-              styles.sendSelectedButton, 
-              (selectedDocuments.length === 0 || batchSendingInProgress) && styles.disabledButton
+              styles.sendSelectedButton,
+              (selectedDocuments.length === 0 || batchSendingInProgress) && styles.disabledButton,
             ]}
             onPress={sendMultipleDocuments}
             disabled={selectedDocuments.length === 0 || batchSendingInProgress}
           >
             <Send size={20} color="#fff" />
-            <Text style={styles.sendSelectedButtonText}>
-              {batchSendingInProgress ? "Sending..." : "Send"}
-            </Text>
+            <Text style={styles.sendSelectedButtonText}>{batchSendingInProgress ? "Sending..." : "Send"}</Text>
           </TouchableOpacity>
         </View>
       )}
@@ -949,9 +894,7 @@ export default function DocumentsScreen() {
       ) : (
         <View style={styles.emptyState}>
           <Text style={styles.emptyStateText}>No documents yet</Text>
-          <Text style={styles.emptyStateSubtext}>
-            Start scanning documents to see them here
-          </Text>
+          <Text style={styles.emptyStateSubtext}>Start scanning documents to see them here</Text>
           <TouchableOpacity style={styles.scanButton} onPress={handleScanPress}>
             <Text style={styles.scanButtonText}>Scan Document</Text>
           </TouchableOpacity>
@@ -994,10 +937,7 @@ export default function DocumentsScreen() {
                 <Text style={styles.cancelButtonText}>Cancel</Text>
               </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[styles.renameModalButton, styles.saveButton]}
-                onPress={renameDocument}
-              >
+              <TouchableOpacity style={[styles.renameModalButton, styles.saveButton]} onPress={renameDocument}>
                 <Text style={styles.saveButtonText}>Save</Text>
               </TouchableOpacity>
             </View>
@@ -1006,22 +946,15 @@ export default function DocumentsScreen() {
       </Modal>
 
       {/* Progress Modal */}
-      <Modal
-        visible={showProgressModal}
-        transparent={true}
-        animationType="fade"
-        onRequestClose={() => {}}
-      >
+      <Modal visible={showProgressModal} transparent={true} animationType="fade" onRequestClose={() => {}}>
         <View style={styles.modalOverlay}>
           <View style={styles.progressModalContent}>
             <Text style={styles.progressModalTitle}>Sending Documents</Text>
-            
+
             <ActivityIndicator size="large" color="#007AFF" style={styles.progressIndicator} />
-            
-            <Text style={styles.progressText}>
-              {processingStatus}
-            </Text>
-            
+
+            <Text style={styles.progressText}>{processingStatus}</Text>
+
             <Text style={styles.progressCounter}>
               {currentFileIndex} of {totalFiles}
             </Text>
@@ -1046,18 +979,14 @@ export default function DocumentsScreen() {
         <View style={styles.actionSheetContent}>
           <View style={styles.actionSheetHeader}>
             <View style={styles.actionSheetHandle} />
-            {selectedDocument && (
-              <Text style={styles.actionSheetTitle}>
-                {selectedDocument.title}
-              </Text>
-            )}
+            {selectedDocument && <Text style={styles.actionSheetTitle}>{selectedDocument.title}</Text>}
           </View>
 
           <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) openDocument(selectedDocument);
-              setActionSheetVisible(false);
+              if (selectedDocument) openDocument(selectedDocument)
+              setActionSheetVisible(false)
             }}
           >
             <Eye size={22} color="#007AFF" />
@@ -1067,7 +996,7 @@ export default function DocumentsScreen() {
           <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) showRenameModal(selectedDocument);
+              if (selectedDocument) showRenameModal(selectedDocument)
             }}
           >
             <Edit size={22} color="#007AFF" />
@@ -1077,7 +1006,7 @@ export default function DocumentsScreen() {
           <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) editDocument(selectedDocument);
+              if (selectedDocument) editDocument(selectedDocument)
             }}
           >
             <Edit size={22} color="#007AFF" />
@@ -1087,8 +1016,8 @@ export default function DocumentsScreen() {
           <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) shareDocument(selectedDocument);
-              setActionSheetVisible(false);
+              if (selectedDocument) shareDocument(selectedDocument)
+              setActionSheetVisible(false)
             }}
           >
             <Share2 size={22} color="#007AFF" />
@@ -1098,7 +1027,7 @@ export default function DocumentsScreen() {
           <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) sendDocumentToAPI(selectedDocument);
+              if (selectedDocument) sendDocumentToAPI(selectedDocument)
             }}
           >
             <Send size={22} color="#007AFF" />
@@ -1108,46 +1037,36 @@ export default function DocumentsScreen() {
           <TouchableOpacity
             style={[styles.actionSheetItem, styles.actionSheetItemDanger]}
             onPress={() => {
-              if (selectedDocument) showDeleteConfirmation(selectedDocument);
-              setActionSheetVisible(false);
+              if (selectedDocument) showDeleteConfirmation(selectedDocument)
+              setActionSheetVisible(false)
             }}
           >
             <Trash2 size={22} color="#FF3B30" />
-            <Text
-              style={[
-                styles.actionSheetItemText,
-                styles.actionSheetItemTextDanger,
-              ]}
-            >
-              Delete
-            </Text>
+            <Text style={[styles.actionSheetItemText, styles.actionSheetItemTextDanger]}>Delete</Text>
           </TouchableOpacity>
 
-          <TouchableOpacity
-            style={styles.actionSheetCancelButton}
-            onPress={() => setActionSheetVisible(false)}
-          >
+          <TouchableOpacity style={styles.actionSheetCancelButton} onPress={() => setActionSheetVisible(false)}>
             <Text style={styles.actionSheetCancelText}>Cancel</Text>
           </TouchableOpacity>
         </View>
       </Animated.View>
     </View>
-  );
+  )
 }
 
 const styles = StyleSheet.create({
   container: {
     flex: 1,
-    backgroundColor: '#f8f9fa',
+    backgroundColor: "#f8f9fa",
   },
   header: {
-    backgroundColor: '#fff',
-    paddingTop: Platform.OS === 'ios' ? 60 : 20,
+    backgroundColor: "#fff",
+    paddingTop: Platform.OS === "ios" ? 60 : 20,
     paddingBottom: 15,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    shadowColor: '#000',
+    borderBottomColor: "#eee",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 3,
@@ -1155,17 +1074,17 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 24,
-    fontWeight: '700',
-    color: '#333',
+    fontWeight: "700",
+    color: "#333",
   },
   list: {
     padding: 16,
   },
   documentContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     marginBottom: 12,
-    position: 'relative',
+    position: "relative",
   },
   documentWrapper: {
     flex: 1,
@@ -1174,23 +1093,23 @@ const styles = StyleSheet.create({
     marginLeft: 10,
   },
   actionsContainer: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    position: 'relative',
+    flexDirection: "row",
+    alignItems: "center",
+    position: "relative",
   },
   menuButton: {
     padding: 8,
     borderRadius: 20,
   },
   dropdown: {
-    position: 'absolute',
+    position: "absolute",
     right: 0,
     top: 40,
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderRadius: 12,
     padding: 8,
     width: 160,
-    shadowColor: '#000',
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.1,
     shadowRadius: 4,
@@ -1198,58 +1117,58 @@ const styles = StyleSheet.create({
     zIndex: 10,
   },
   dropdownItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
   dropdownText: {
     marginLeft: 8,
     fontSize: 14,
-    color: '#007AFF',
-    fontWeight: '500',
+    color: "#007AFF",
+    fontWeight: "500",
   },
   emptyState: {
     flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
     padding: 20,
   },
   emptyStateText: {
     fontSize: 22,
-    fontWeight: '600',
+    fontWeight: "600",
     marginBottom: 8,
-    color: '#333',
+    color: "#333",
   },
   emptyStateSubtext: {
     fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
+    color: "#666",
+    textAlign: "center",
     marginBottom: 32,
   },
   scanButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: "#007AFF",
     paddingHorizontal: 32,
     paddingVertical: 16,
     borderRadius: 12,
   },
   scanButtonText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 18,
-    textAlign: 'center',
-    fontWeight: '600',
+    textAlign: "center",
+    fontWeight: "600",
   },
   fabButton: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 20,
     right: 20,
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: '#007AFF',
-    justifyContent: 'center',
-    alignItems: 'center',
-    shadowColor: '#000',
+    backgroundColor: "#007AFF",
+    justifyContent: "center",
+    alignItems: "center",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.3,
     shadowRadius: 3,
@@ -1258,16 +1177,16 @@ const styles = StyleSheet.create({
   // Rename modal styles
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   renameModalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderRadius: 16,
     padding: 20,
-    width: '80%',
-    shadowColor: '#000',
+    width: "80%",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3.84,
@@ -1275,54 +1194,54 @@ const styles = StyleSheet.create({
   },
   renameModalTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: "600",
     marginBottom: 20,
-    textAlign: 'center',
+    textAlign: "center",
   },
   renameInput: {
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: "#ddd",
     borderRadius: 8,
     padding: 12,
     fontSize: 16,
     marginBottom: 20,
   },
   renameModalButtons: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    justifyContent: "space-between",
   },
   renameModalButton: {
     flex: 1,
     paddingVertical: 12,
     borderRadius: 8,
-    alignItems: 'center',
+    alignItems: "center",
   },
   cancelButton: {
-    backgroundColor: '#f2f2f2',
+    backgroundColor: "#f2f2f2",
     marginRight: 8,
   },
   cancelButtonText: {
-    color: '#666',
+    color: "#666",
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   saveButton: {
-    backgroundColor: '#007AFF',
+    backgroundColor: "#007AFF",
     marginLeft: 8,
   },
   saveButtonText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
   },
   // Progress modal styles
   progressModalContent: {
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderRadius: 16,
     padding: 20,
-    width: '80%',
-    alignItems: 'center',
-    shadowColor: '#000',
+    width: "80%",
+    alignItems: "center",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.25,
     shadowRadius: 3.84,
@@ -1330,142 +1249,142 @@ const styles = StyleSheet.create({
   },
   progressModalTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontWeight: "600",
     marginBottom: 20,
-    textAlign: 'center',
+    textAlign: "center",
   },
   progressIndicator: {
     marginVertical: 20,
   },
   progressText: {
     fontSize: 14,
-    color: '#666',
-    textAlign: 'center',
+    color: "#666",
+    textAlign: "center",
     marginBottom: 10,
   },
   progressCounter: {
     fontSize: 16,
-    fontWeight: '600',
-    color: '#333',
+    fontWeight: "600",
+    color: "#333",
   },
   // Action Sheet styles
   actionSheet: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 0,
     left: 0,
     right: 0,
-    height: '100%',
+    height: "100%",
     zIndex: 1000,
   },
   actionSheetOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.5)',
+    backgroundColor: "rgba(0,0,0,0.5)",
   },
   actionSheetContent: {
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderTopLeftRadius: 20,
     borderTopRightRadius: 20,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 20,
+    paddingBottom: Platform.OS === "ios" ? 40 : 20,
     paddingTop: 10,
   },
   actionSheetHeader: {
-    alignItems: 'center',
+    alignItems: "center",
     paddingVertical: 10,
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: "#f0f0f0",
     marginBottom: 10,
   },
   actionSheetHandle: {
     width: 40,
     height: 5,
-    backgroundColor: '#e0e0e0',
+    backgroundColor: "#e0e0e0",
     borderRadius: 3,
     marginBottom: 10,
   },
   actionSheetTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
+    fontWeight: "600",
+    color: "#333",
     marginBottom: 5,
   },
   actionSheetItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingVertical: 16,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#f0f0f0',
+    borderBottomColor: "#f0f0f0",
   },
   actionSheetItemText: {
     fontSize: 17,
-    color: '#007AFF',
+    color: "#007AFF",
     marginLeft: 15,
   },
   actionSheetItemDanger: {
     borderBottomWidth: 0,
   },
   actionSheetItemTextDanger: {
-    color: '#FF3B30',
+    color: "#FF3B30",
   },
   actionSheetCancelButton: {
     marginTop: 10,
     paddingVertical: 16,
-    alignItems: 'center',
-    backgroundColor: '#f9f9f9',
+    alignItems: "center",
+    backgroundColor: "#f9f9f9",
   },
   actionSheetCancelText: {
     fontSize: 17,
-    fontWeight: '600',
-    color: '#007AFF',
+    fontWeight: "600",
+    color: "#007AFF",
   },
   // Selection mode styles
   selectionHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#fff',
-    paddingTop: Platform.OS === 'ios' ? 60 : 20,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    backgroundColor: "#fff",
+    paddingTop: Platform.OS === "ios" ? 60 : 20,
     paddingBottom: 15,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
-    shadowColor: '#000',
+    borderBottomColor: "#eee",
+    shadowColor: "#000",
     shadowOffset: { width: 0, height: 2 },
     shadowOpacity: 0.05,
     shadowRadius: 3,
     elevation: 3,
   },
   selectionHeaderLeft: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
   },
   selectionCloseButton: {
     marginRight: 15,
   },
   selectionHeaderTitle: {
     fontSize: 18,
-    fontWeight: '600',
-    color: '#333',
+    fontWeight: "600",
+    color: "#333",
   },
   selectionIndicator: {
     width: 30,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   sendSelectedButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: '#007AFF',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "#007AFF",
     paddingHorizontal: 16,
     paddingVertical: 8,
     borderRadius: 8,
   },
   sendSelectedButtonText: {
-    color: '#fff',
-    fontWeight: '600',
+    color: "#fff",
+    fontWeight: "600",
     marginLeft: 8,
   },
   disabledButton: {
     opacity: 0.5,
   },
-});
+})

@@ -440,7 +440,13 @@ export default function ScanScreen() {
       })
 
       // Navigate back to documents screen
-      router.push("/")
+      // router.push("/")
+      router.push({
+        pathname: "/",
+        params: {
+          selectedCompany:selectedCompany
+        },
+      });
     } catch (error) {
       console.error("Error saving PDF:", error)
       Alert.alert("Error", "Failed to save document: " + (error instanceof Error ? error.message : String(error)))
