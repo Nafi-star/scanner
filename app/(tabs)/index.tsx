@@ -12,6 +12,7 @@ import {
   Animated,
   TextInput,
   Modal,
+  ActivityIndicator,
 } from 'react-native';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import * as FileSystem from 'expo-file-system';
@@ -19,7 +20,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
 import { useFocusEffect, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { MoreVertical, Eye, Share2, Trash2, Edit } from 'lucide-react-native';
+import { MoreVertical, Eye, Share2, Trash2, Edit, CheckCircle, Circle, X, Send } from 'lucide-react-native';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 import DocumentItem from '../components/DocumentItem';
 
@@ -103,6 +104,17 @@ export default function DocumentsScreen() {
   // Add animation value for bottom sheet
   const actionSheetAnimation = useRef(new Animated.Value(height)).current;
 
+  // Add selection mode state
+  const [selectionMode, setSelectionMode] = useState(false);
+  const [selectedDocuments, setSelectedDocuments] = useState<string[]>([]);
+  const [batchSendingInProgress, setBatchSendingInProgress] = useState(false);
+  
+  // Add state for progress tracking
+  const [processingStatus, setProcessingStatus] = useState('');
+  const [currentFileIndex, setCurrentFileIndex] = useState(0);
+  const [totalFiles, setTotalFiles] = useState(0);
+  const [showProgressModal, setShowProgressModal] = useState(false);
+
   // Add useEffect to handle animation
   useEffect(() => {
     if (actionSheetVisible) {
@@ -153,6 +165,7 @@ export default function DocumentsScreen() {
 
   // Fetch user data outside of conditional block
   const { user } = useSelector((state: RootState) => state.auth);
+  // console.log('addd',user)
   // const { selectedCompany } = useSelector(
   //   (state: RootState) => state.bussiness
   // );
@@ -502,6 +515,65 @@ export default function DocumentsScreen() {
     }
   };
 
+  // Upload a single file and get its URL
+  const uploadSingleFile = async (filePath: string, token: string): Promise<string> => {
+    // Create a FormData object to send the file
+    const formData = new FormData();
+
+    // Get the file name from the path
+    const fileName = filePath.split('/').pop() || 'document.pdf';
+
+    console.log(`[UPLOAD] Starting upload for file: ${fileName}`);
+
+    // Append the file to the FormData
+    formData.append('files', {
+      uri: filePath,
+      name: fileName,
+      type: 'application/pdf',
+    } as any);
+
+    console.log(`[UPLOAD] Sending request to: http://51.21.9.171:5001/api/v1/storage/upload/`);
+    
+    // Upload the file to the server
+    const uploadResponse = await fetch(
+      `http://51.21.9.171:5001/api/v1/storage/upload/`,
+      {
+        method: 'POST',
+        body: formData,
+        headers: {
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'multipart/form-data',
+        },
+      }
+    );
+
+    console.log(`[UPLOAD] Response status: ${uploadResponse.status}`);
+
+    if (!uploadResponse.ok) {
+      const errorText = await uploadResponse.text();
+      console.log(`[UPLOAD] Error: ${errorText}`);
+      throw new Error(`File upload failed: ${errorText}`);
+    }
+
+    const uploadResult = await uploadResponse.json();
+    console.log(`[UPLOAD] Response data: ${JSON.stringify(uploadResult)}`);
+    
+    // Get the file URL from the response
+    const fileUrl =
+      uploadResult.uploadedFiles?.[0]?.url ||
+      uploadResult.uploadedFiles?.[0]?.fileName;
+
+    if (!fileUrl) {
+      console.log(`[UPLOAD] Error: No URL in response`);
+      throw new Error('File upload response does not contain a URL');
+    }
+
+    const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
+    console.log(`[UPLOAD] Successfully uploaded. URL: ${fullUrl}`);
+
+    return fileUrl;
+  };
+
   // Update the sendDocumentToAPI function to first upload the file and then send the URL
   const sendDocumentToAPI = async (document: SavedDocument) => {
     if (!document.path) return;
@@ -509,15 +581,6 @@ export default function DocumentsScreen() {
     try {
       setIsSending(true);
       setActionSheetVisible(false);
-
-      // if (!selectedCompany) {
-      //   Alert.alert(
-      //     'Error',
-      //     'No company selected. Please select a company first.'
-      //   );
-      //   router.push('/select-company');
-      //   return;
-      // }
 
       // Get the auth token
       const token = await AsyncStorage.getItem('token');
@@ -527,76 +590,27 @@ export default function DocumentsScreen() {
       }
 
       // First upload the file to get a URL
-      console.log('Uploading file:', document.path);
-
-      // Create a FormData object to send the file
-      const formData = new FormData();
-
-      // Get the file name from the path
-      const fileName = document.path.split('/').pop() || 'document.pdf';
-
-      // Append the file to the FormData
-      formData.append('files', {
-        uri: document.path,
-        name: fileName,
-        type: 'application/pdf',
-      } as any);
-
-      // Upload the file to the server
-      console.log(
-        'Sending to:',
-        `http://51.21.9.171:5001/api/v1/storage/upload/`
-      );
-      const uploadResponse = await fetch(
-        `http://51.21.9.171:5001/api/v1/storage/upload/`,
-        {
-          method: 'POST',
-          body: formData,
-          headers: {
-            Authorization: `Bearer ${token}`,
-            'Content-Type': 'multipart/form-data',
-          },
-        }
-      );
-
-      console.log('Upload response status:', uploadResponse.status);
-
-      if (!uploadResponse.ok) {
-        const errorText = await uploadResponse.text();
-        console.log('Upload error:', errorText);
-        throw new Error(`File upload failed: ${errorText}`);
-      }
-
-      const uploadResult = await uploadResponse.json();
-      console.log('Upload result:', JSON.stringify(uploadResult));
-
-      // Get the file URL from the response
-      const fileUrl =
-        uploadResult.uploadedFiles?.[0]?.url ||
-        uploadResult.uploadedFiles?.[0]?.fileName;
-
-      if (!fileUrl) {
-        throw new Error('File upload response does not contain a URL');
-      }
-
-      console.log('Uploaded file URL:', fileUrl);
+      console.log('[SEND] Uploading file:', document.path);
+      const fileUrl = await uploadSingleFile(document.path, token);
+      const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
+      console.log('[SEND] Uploaded file URL:', fullUrl);
 
       // Create the payload with the specified JSON structure
       const payload = {
         name: document.title || 'Initial Doc',
         files: [
           {
-            url: `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`,
+            url: fullUrl,
             type: document.documentSubtype || 'Receipt',
           },
         ],
         transaction_type:
           document.documentType === 'sale' ? 'Sales' : 'Purchase',
-        user_id: user?.id || 1,
+        user_id: user?.id || 2,
       };
 
-      console.log('Sending payload:', JSON.stringify(payload));
-      console.log('Sending to:', `${BASE_URL}/transactions/minimal-create/`);
+      console.log('[SEND] Sending payload:', JSON.stringify(payload));
+      console.log('[SEND] Sending to:', `${BASE_URL}/transactions/minimal-create/`);
 
       // Send the payload to the server
       const response = await fetch(`${BASE_URL}/transactions/minimal-create/`, {
@@ -608,27 +622,194 @@ export default function DocumentsScreen() {
         body: JSON.stringify(payload),
       });
 
-      console.log('Response status:', response.status);
+      console.log('[SEND] Response status:', response.status);
 
       if (!response.ok) {
         const responseText = await response.text();
-        console.log('Response error:', responseText);
+        console.log('[SEND] Response error:', responseText);
         throw new Error('Failed to send document to server');
       }
 
       const responseData = await response.json();
-      console.log('Response data:', JSON.stringify(responseData));
+      console.log('[SEND] Response data:', JSON.stringify(responseData));
 
       Alert.alert(
         'Success',
-        `Document sent successfully for\nURL: http://51.21.9.171:5001/api/v1/storage/${fileUrl}`
+        `Document sent successfully for\nURL: ${fullUrl}`
       );
     } catch (error) {
-      console.error('Error sending document:', error);
+      console.error('[SEND] Error sending document:', error);
       Alert.alert('Error', `Failed to send document: ${error.message}`);
     } finally {
       setIsSending(false);
     }
+  };
+
+  // Send multiple documents
+  const sendMultipleDocuments = async () => {
+    if (selectedDocuments.length === 0) {
+      Alert.alert('No Documents Selected', 'Please select at least one document to send.');
+      return;
+    }
+
+    try {
+      setBatchSendingInProgress(true);
+      setShowProgressModal(true);
+
+      // Get the auth token
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        Alert.alert('Error', 'No authentication token available');
+        setShowProgressModal(false);
+        return;
+      }
+
+      // Get the selected document objects
+      const docsToSend = documents.filter(doc => 
+        selectedDocuments.includes(doc.id) && doc.path
+      );
+
+      if (docsToSend.length === 0) {
+        Alert.alert('Error', 'No valid documents selected');
+        setShowProgressModal(false);
+        return;
+      }
+
+      console.log(`[BATCH] Starting batch upload of ${docsToSend.length} documents`);
+      
+      // Set total files for progress tracking
+      setTotalFiles(docsToSend.length);
+      setCurrentFileIndex(0);
+
+      // Upload all files and collect their URLs
+      const results = [];
+      const failedDocs = [];
+      const uploadedUrls = [];
+
+      for (let i = 0; i < docsToSend.length; i++) {
+        const doc = docsToSend[i];
+        setCurrentFileIndex(i + 1);
+        setProcessingStatus(`Uploading ${doc.title}...`);
+        
+        try {
+          console.log(`[BATCH] Processing document ${i+1}/${docsToSend.length}: ${doc.title}`);
+          console.log(`[BATCH] File path: ${doc.path}`);
+          
+          // Upload the file and get its URL
+          setProcessingStatus(`Uploading file ${i+1}/${docsToSend.length}...`);
+          const fileUrl = await uploadSingleFile(doc.path!, token);
+          const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
+          
+          console.log(`[BATCH] Successfully uploaded file ${i+1}. URL: ${fullUrl}`);
+          
+          uploadedUrls.push({
+            url: fullUrl,
+            type: doc.documentSubtype || 'Receipt',
+          });
+          
+          results.push({
+            title: doc.title,
+            url: fullUrl,
+            success: true
+          });
+          
+          console.log(`[BATCH] Added to batch: ${doc.title} with URL: ${fullUrl}`);
+        } catch (error) {
+          console.error(`[BATCH] Error uploading document ${doc.title}:`, error);
+          failedDocs.push(doc.title);
+        }
+      }
+
+      // If we have any successfully uploaded files, send them as a batch
+      if (uploadedUrls.length > 0) {
+        setProcessingStatus('Sending batch to server...');
+        console.log(`[BATCH] All files uploaded. Sending batch of ${uploadedUrls.length} files to server`);
+        
+        // Create the payload with all files
+        const payload = {
+          name: `Batch Upload (${uploadedUrls.length} files)`,
+          files: uploadedUrls,
+          transaction_type: 'Purchase', // Default to Purchase, could be made smarter
+          user_id: user?.id || 2,
+        };
+
+        console.log(`[BATCH] Sending payload to ${BASE_URL}/transactions/minimal-create/:`);
+        console.log(JSON.stringify(payload, null, 2));
+
+        // Send the payload to the server
+        const response = await fetch(`${BASE_URL}/transactions/minimal-create/`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify(payload),
+        });
+
+        console.log(`[BATCH] Server response status: ${response.status}`);
+
+        if (!response.ok) {
+          const responseText = await response.text();
+          console.log(`[BATCH] Server response error: ${responseText}`);
+          throw new Error('Failed to send documents to server');
+        }
+
+        const responseData = await response.json();
+        console.log(`[BATCH] Server response data: ${JSON.stringify(responseData, null, 2)}`);
+        console.log(`[BATCH] Batch sending completed successfully`);
+      }
+
+      // Exit selection mode
+      setSelectionMode(false);
+      setSelectedDocuments([]);
+      setShowProgressModal(false);
+
+      // Show results
+      if (results.length > 0) {
+        if (failedDocs.length > 0) {
+          Alert.alert(
+            'Partial Success',
+            `Successfully sent ${results.length} document(s).\n\nFailed to send: ${failedDocs.join(', ')}`
+          );
+        } else {
+          Alert.alert(
+            'Success',
+            `Successfully sent ${results.length} document(s) as a batch.`
+          );
+        }
+        
+        // Log all URLs for reference
+        console.log('[BATCH] Summary of all sent documents:');
+        results.forEach((result, index) => {
+          console.log(`[BATCH] ${index+1}. ${result.title}: ${result.url}`);
+        });
+      } else {
+        Alert.alert('Error', 'Failed to send any documents.');
+      }
+    } catch (error) {
+      console.error('[BATCH] Error in batch send:', error);
+      Alert.alert('Error', `Failed to send documents: ${error.message}`);
+    } finally {
+      setBatchSendingInProgress(false);
+      setShowProgressModal(false);
+    }
+  };
+
+  // Toggle selection mode
+  const toggleSelectionMode = () => {
+    setSelectionMode(!selectionMode);
+    setSelectedDocuments([]);
+  };
+
+  // Toggle document selection
+  const toggleDocumentSelection = (documentId: string) => {
+    setSelectedDocuments(prev => {
+      if (prev.includes(documentId)) {
+        return prev.filter(id => id !== documentId);
+      } else {
+        return [...prev, documentId];
+      }
+    });
   };
 
   // Edit document
@@ -659,14 +840,46 @@ export default function DocumentsScreen() {
     router.push('/scan-flow');
   };
 
+  // Handle long press on document item - CORRECTED to activate selection mode
+  const handleLongPress = (documentId: string) => {
+    // Enter selection mode if not already in it
+    if (!selectionMode) {
+      setSelectionMode(true);
+      setSelectedDocuments([documentId]);
+    }
+  };
+
+  // Handle document item press based on current mode
+  const handleDocumentPress = (document: SavedDocument) => {
+    if (selectionMode) {
+      toggleDocumentSelection(document.id);
+    } else {
+      openDocument(document);
+    }
+  };
+
   const renderItem = ({ item }: { item: SavedDocument }) => {
+    const isSelected = selectedDocuments.includes(item.id);
+    
     return (
-      <View style={styles.documentContainer}>
-        <TouchableOpacity
-          style={styles.documentWrapper}
-          onPress={() => openDocument(item)}
-          activeOpacity={0.7}
-        >
+      <TouchableOpacity
+        style={styles.documentContainer}
+        onPress={() => handleDocumentPress(item)}
+        onLongPress={() => handleLongPress(item.id)}
+        activeOpacity={0.7}
+        delayLongPress={300}
+      >
+        {selectionMode && (
+          <View style={styles.selectionIndicator}>
+            {isSelected ? (
+              <CheckCircle size={24} color="#007AFF" />
+            ) : (
+              <Circle size={24} color="#999" />
+            )}
+          </View>
+        )}
+        
+        <View style={[styles.documentWrapper, selectionMode && styles.documentWrapperWithSelection]}>
           <DocumentItem
             title={item.title}
             date={item.date}
@@ -677,25 +890,54 @@ export default function DocumentsScreen() {
             isNew={item.isNew}
             onSend={() => sendDocumentToAPI(item)}
           />
-        </TouchableOpacity>
-
-        <View style={styles.actionsContainer}>
-          <TouchableOpacity
-            style={styles.menuButton}
-            onPress={() => toggleDropdown(item.id)}
-          >
-            <MoreVertical size={20} color="#666" />
-          </TouchableOpacity>
         </View>
-      </View>
+
+        {!selectionMode && (
+          <View style={styles.actionsContainer}>
+            <TouchableOpacity
+              style={styles.menuButton}
+              onPress={() => toggleDropdown(item.id)}
+            >
+              <MoreVertical size={20} color="#666" />
+            </TouchableOpacity>
+          </View>
+        )}
+      </TouchableOpacity>
     );
   };
 
   return (
     <View style={styles.container}>
-      {/* <View style={styles.header}>
-        <Text style={styles.headerTitle}>My Documents</Text>
-      </View> */}
+      {/* Selection mode header */}
+      {selectionMode && (
+        <View style={styles.selectionHeader}>
+          <View style={styles.selectionHeaderLeft}>
+            <TouchableOpacity 
+              style={styles.selectionCloseButton}
+              onPress={toggleSelectionMode}
+            >
+              <X size={24} color="#007AFF" />
+            </TouchableOpacity>
+            <Text style={styles.selectionHeaderTitle}>
+              {selectedDocuments.length} selected
+            </Text>
+          </View>
+          
+          <TouchableOpacity 
+            style={[
+              styles.sendSelectedButton, 
+              (selectedDocuments.length === 0 || batchSendingInProgress) && styles.disabledButton
+            ]}
+            onPress={sendMultipleDocuments}
+            disabled={selectedDocuments.length === 0 || batchSendingInProgress}
+          >
+            <Send size={20} color="#fff" />
+            <Text style={styles.sendSelectedButtonText}>
+              {batchSendingInProgress ? "Sending..." : "Send"}
+            </Text>
+          </TouchableOpacity>
+        </View>
+      )}
 
       {documents.length > 0 ? (
         <FlatList
@@ -715,10 +957,6 @@ export default function DocumentsScreen() {
           </TouchableOpacity>
         </View>
       )}
-
-      {/* <TouchableOpacity style={styles.fabButton} onPress={handleScanPress}>
-        <Plus color="#fff" size={24} />
-      </TouchableOpacity> */}
 
       {selectedDocument && (
         <DeleteConfirmModal
@@ -763,6 +1001,30 @@ export default function DocumentsScreen() {
                 <Text style={styles.saveButtonText}>Save</Text>
               </TouchableOpacity>
             </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Progress Modal */}
+      <Modal
+        visible={showProgressModal}
+        transparent={true}
+        animationType="fade"
+        onRequestClose={() => {}}
+      >
+        <View style={styles.modalOverlay}>
+          <View style={styles.progressModalContent}>
+            <Text style={styles.progressModalTitle}>Sending Documents</Text>
+            
+            <ActivityIndicator size="large" color="#007AFF" style={styles.progressIndicator} />
+            
+            <Text style={styles.progressText}>
+              {processingStatus}
+            </Text>
+            
+            <Text style={styles.progressCounter}>
+              {currentFileIndex} of {totalFiles}
+            </Text>
           </View>
         </View>
       </Modal>
@@ -833,25 +1095,15 @@ export default function DocumentsScreen() {
             <Text style={styles.actionSheetItemText}>Share</Text>
           </TouchableOpacity>
 
-          {/* <TouchableOpacity
+          <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) sendDocumentToAPI(selectedDocument)
+              if (selectedDocument) sendDocumentToAPI(selectedDocument);
             }}
           >
             <Send size={22} color="#007AFF" />
             <Text style={styles.actionSheetItemText}>{isSending ? "Sending..." : "Send to API"}</Text>
-          </TouchableOpacity> */}
-
-          {/* <TouchableOpacity
-            style={styles.actionSheetItem}
-            onPress={() => {
-              if (selectedDocument) addPagesToDocument(selectedDocument)
-            }}
-          >
-            <FilePlus size={22} color="#007AFF" />
-            <Text style={styles.actionSheetItemText}>Add Pages</Text>
-          </TouchableOpacity> */}
+          </TouchableOpacity>
 
           <TouchableOpacity
             style={[styles.actionSheetItem, styles.actionSheetItemDanger]}
@@ -917,6 +1169,9 @@ const styles = StyleSheet.create({
   },
   documentWrapper: {
     flex: 1,
+  },
+  documentWrapperWithSelection: {
+    marginLeft: 10,
   },
   actionsContainer: {
     flexDirection: 'row',
@@ -1060,6 +1315,39 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontWeight: '600',
   },
+  // Progress modal styles
+  progressModalContent: {
+    backgroundColor: '#fff',
+    borderRadius: 16,
+    padding: 20,
+    width: '80%',
+    alignItems: 'center',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.25,
+    shadowRadius: 3.84,
+    elevation: 5,
+  },
+  progressModalTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    marginBottom: 20,
+    textAlign: 'center',
+  },
+  progressIndicator: {
+    marginVertical: 20,
+  },
+  progressText: {
+    fontSize: 14,
+    color: '#666',
+    textAlign: 'center',
+    marginBottom: 10,
+  },
+  progressCounter: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+  },
   // Action Sheet styles
   actionSheet: {
     position: 'absolute',
@@ -1129,5 +1417,55 @@ const styles = StyleSheet.create({
     fontSize: 17,
     fontWeight: '600',
     color: '#007AFF',
+  },
+  // Selection mode styles
+  selectionHeader: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: '#fff',
+    paddingTop: Platform.OS === 'ios' ? 60 : 20,
+    paddingBottom: 15,
+    paddingHorizontal: 20,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.05,
+    shadowRadius: 3,
+    elevation: 3,
+  },
+  selectionHeaderLeft: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  selectionCloseButton: {
+    marginRight: 15,
+  },
+  selectionHeaderTitle: {
+    fontSize: 18,
+    fontWeight: '600',
+    color: '#333',
+  },
+  selectionIndicator: {
+    width: 30,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  sendSelectedButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#007AFF',
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    borderRadius: 8,
+  },
+  sendSelectedButtonText: {
+    color: '#fff',
+    fontWeight: '600',
+    marginLeft: 8,
+  },
+  disabledButton: {
+    opacity: 0.5,
   },
 });

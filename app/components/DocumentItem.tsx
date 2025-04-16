@@ -39,11 +39,11 @@ const DocumentItem = ({
           <Text style={styles.title} numberOfLines={1}>
             {title}
           </Text>
-          {isNew && (
+          {/* {isNew && (
             <View style={styles.newBadge}>
               <Text style={styles.newText}>NEW</Text>
             </View>
-          )}
+          )} */}
         </View>
 
         <Text style={styles.date}>{date}</Text>
