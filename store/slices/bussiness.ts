@@ -59,7 +59,7 @@ export const fetchCompanies = createAsyncThunk("business/fetchCompanies", async 
       },
     })
 
-    console.log("Business API response:", JSON.stringify(response.data))
+    console.log("Business API response:", JSON.stringify(response.data.data))
 
     // Return just the data array from the response
     return response.data.data

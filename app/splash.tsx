@@ -25,7 +25,7 @@ export default function SplashScreen() {
       }),
     ]).start()
 
-    // Navigate to get started screen after 4 seconds (increased from 2.5)
+    // Navigate to get started screen after 4 seconds
     const timer = setTimeout(() => {
       router.replace("/get-started")
     }, 4000)
@@ -72,7 +72,7 @@ const styles = StyleSheet.create({
   appName: {
     marginTop: 20,
     fontSize: 24,
-    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
     color: "#007AFF",
   },
 })

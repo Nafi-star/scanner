@@ -10,6 +10,9 @@ import {
   SafeAreaView,
   StatusBar,
   Alert,
+  KeyboardAvoidingView,
+  Platform,
+  ScrollView,
 } from "react-native"
 import { useRouter } from "expo-router"
 import { useState } from "react"
@@ -54,58 +57,61 @@ export default function AuthScreen() {
   return (
     <SafeAreaView style={styles.container}>
       <StatusBar barStyle="dark-content" />
+      <KeyboardAvoidingView 
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        style={styles.keyboardAvoidingView}
+      >
+        <ScrollView 
+          contentContainerStyle={styles.scrollContainer}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={styles.header}>
+            <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
+              <ArrowLeft size={24} color="#333" />
+            </TouchableOpacity>
+          </View>
 
-      <View style={styles.header}>
-        <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
-          <ArrowLeft size={24} color="#333" />
-        </TouchableOpacity>
-      </View>
+          <View style={styles.contentWrapper}>
+            <View style={styles.content}>
+              <Image
+                source={{ uri: "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=500" }}
+                style={styles.logo}
+                resizeMode="cover"
+              />
 
-      <View style={styles.content}>
-        <Image
-          source={{ uri: "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=500" }}
-          style={styles.logo}
-        />
+              <View style={styles.titleContainer}>
+                <Text style={styles.title}>Welcome Back</Text>
+                <Text style={styles.subtitle}>Sign in to continue</Text>
+              </View>
 
-        <Text style={styles.title}>Welcome Back</Text>
-        <Text style={styles.subtitle}>Sign in to continue</Text>
+              <View style={styles.form}>
+                <TextInput
+                  style={styles.input}
+                  placeholder="Username"
+                  value={username}
+                  onChangeText={setUsername}
+                  autoCapitalize="none"
+                />
+                <TextInput
+                  style={styles.input}
+                  placeholder="Password"
+                  value={password}
+                  onChangeText={setPassword}
+                  secureTextEntry
+                />
 
-        <View style={styles.form}>
-          <TextInput
-            style={styles.input}
-            placeholder="Username"
-            value={username}
-            onChangeText={setUsername}
-            autoCapitalize="none"
-          />
-          <TextInput
-            style={styles.input}
-            placeholder="Password"
-            value={password}
-            onChangeText={setPassword}
-            secureTextEntry
-          />
-
-          <TouchableOpacity
-            style={[styles.button, (!username || !password || isLoading) && styles.buttonDisabled]}
-            onPress={handleLogin}
-            disabled={!username || !password || isLoading}
-          >
-            <Text style={styles.buttonText}>{isLoading ? "Signing In..." : "Sign In"}</Text>
-          </TouchableOpacity>
-{/* 
-          <TouchableOpacity style={styles.forgotPassword}>
-            <Text style={styles.forgotPasswordText}>Forgot Password?</Text>
-          </TouchableOpacity> */}
-        </View>
-      </View>
-{/* 
-      <View style={styles.footer}>
-        <Text style={styles.footerText}>Don't have an account? </Text>
-        <TouchableOpacity>
-          <Text style={styles.signUpText}>Sign Up</Text>
-        </TouchableOpacity>
-      </View> */}
+                <TouchableOpacity
+                  style={[styles.button, (!username || !password || isLoading) && styles.buttonDisabled]}
+                  onPress={handleLogin}
+                  disabled={!username || !password || isLoading}
+                >
+                  <Text style={styles.buttonText}>{isLoading ? "Signing In..." : "Sign In"}</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      </KeyboardAvoidingView>
     </SafeAreaView>
   )
 }
@@ -115,38 +121,61 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: "#fff",
   },
+  keyboardAvoidingView: {
+    flex: 1,
+  },
+  scrollContainer: {
+    flexGrow: 1,
+  },
   header: {
-    paddingHorizontal: 20,
+    width: "100%",
+    paddingHorizontal: 16,
     paddingTop: 10,
+    paddingBottom: 10,
   },
   backButton: {
     padding: 8,
+    alignSelf: "flex-start",
+  },
+  contentWrapper: {
+    flex: 1,
+    justifyContent: "center",
+    alignItems: "center",
   },
   content: {
-    flex: 1,
-    padding: 20,
+    width: "85%",
+    maxWidth: 400,
+    alignItems: "center",
     justifyContent: "center",
   },
   logo: {
     width: 80,
     height: 80,
     borderRadius: 15,
-    alignSelf: "center",
     marginBottom: 30,
+    alignSelf: "center",
+  },
+  titleContainer: {
+    width: "100%",
+    alignItems: "center",
+    marginBottom: 40,
   },
   title: {
     fontSize: 28,
     fontFamily: "Inter_700Bold",
     marginBottom: 10,
+    textAlign: "center",
   },
   subtitle: {
     fontSize: 16,
     color: "#666",
-    marginBottom: 40,
     fontFamily: "Inter_400Regular",
+    textAlign: "center",
   },
   form: {
+    width: "100%",
     gap: 16,
+    alignItems: "center",
   },
   input: {
     backgroundColor: "#f5f5f5",
@@ -154,6 +183,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     fontSize: 16,
     fontFamily: "Inter_400Regular",
+    width: "100%",
   },
   button: {
     backgroundColor: "#007AFF",
@@ -162,6 +192,7 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: 16,
     alignItems: "center",
+    width: "100%",
   },
   buttonDisabled: {
     backgroundColor: "#ccc",
@@ -170,31 +201,6 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 18,
     textAlign: "center",
-    fontFamily: "Inter_600SemiBold",
-  },
-  forgotPassword: {
-    alignItems: "center",
-    marginTop: 16,
-  },
-  forgotPasswordText: {
-    color: "#007AFF",
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  footer: {
-    flexDirection: "row",
-    justifyContent: "center",
-    padding: 20,
-    paddingBottom: 40,
-  },
-  footerText: {
-    color: "#666",
-    fontSize: 14,
-    fontFamily: "Inter_400Regular",
-  },
-  signUpText: {
-    color: "#007AFF",
-    fontSize: 14,
     fontFamily: "Inter_600SemiBold",
   },
 })

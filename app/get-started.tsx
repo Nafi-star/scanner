@@ -88,13 +88,14 @@ const styles = StyleSheet.create({
   },
   title: {
     fontSize: width * 0.07,
-    fontWeight: "700",
+    fontFamily: "Inter_700Bold",
     marginBottom: height * 0.01,
     color: "#333",
     textAlign: "center",
   },
   subtitle: {
     fontSize: width * 0.04,
+    fontFamily: "Inter_400Regular",
     color: "#666",
     textAlign: "center",
     marginBottom: height * 0.05,
@@ -128,12 +129,13 @@ const styles = StyleSheet.create({
   },
   featureTitle: {
     fontSize: width * 0.045,
-    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
     marginBottom: height * 0.005,
     color: "#333",
   },
   featureDescription: {
     fontSize: width * 0.035,
+    fontFamily: "Inter_400Regular",
     color: "#666",
     lineHeight: width * 0.05,
   },
@@ -157,7 +159,7 @@ const styles = StyleSheet.create({
   getStartedText: {
     color: "#fff",
     fontSize: width * 0.045,
-    fontWeight: "600",
+    fontFamily: "Inter_600SemiBold",
     marginRight: width * 0.02,
   },
 })
