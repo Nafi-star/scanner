@@ -342,8 +342,8 @@ export default function ScanScreen() {
       let companyId = undefined;
 
       // Safely access company properties with null checks
-      if (company && company.name) {
-        companyName = company.name.replace(/\s+/g, '_');
+      if (company && company.business_sector) {
+        companyName = company.business_sector.replace(/\s+/g, '_');
         companyId = company.id;
       } else {
         console.log('Company not found or has no name, using default');
@@ -482,7 +482,7 @@ export default function ScanScreen() {
         path: companyFolderPath + filename,
         documentType: transactionType,
         documentSubtype,
-        companyName: company?.name,
+        companyName: company?.business_sector,
         companyId: companyId, // Store the exact company ID
         timestamp: timestamp,
       };
@@ -630,7 +630,7 @@ export default function ScanScreen() {
                         styles.companyLogoTextSelected,
                     ]}
                   >
-                    C {/* {item.name.substring(0, 2).toUpperCase()} */}
+                     {item.business_sector.substring(0, 2).toUpperCase()}
                   </Text>
                 </View>
                 <Text
@@ -640,7 +640,7 @@ export default function ScanScreen() {
                       styles.companyNameSelected,
                   ]}
                 >
-                  name {/* {item.name} */}
+                  {item.business_sector}
                 </Text>
                 {selectedCompany === String(item.id) && (
                   <View style={styles.checkmark}>

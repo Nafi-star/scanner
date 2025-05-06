@@ -126,6 +126,9 @@ export default function DocumentsScreen() {
   const [totalFiles, setTotalFiles] = useState(0);
   const [showProgressModal, setShowProgressModal] = useState(false);
 
+  // Add state to track if an intent is currently active
+  const [intentActive, setIntentActive] = useState(false);
+
   // Add useEffect to handle animation
   useEffect(() => {
     if (actionSheetVisible) {
@@ -399,6 +402,16 @@ export default function DocumentsScreen() {
         return;
       }
 
+      // Check if an intent is already active
+      if (intentActive) {
+        console.log('An intent is already active, please wait');
+        Alert.alert(
+          'Please Wait',
+          'A document is already being opened. Please wait for it to complete.'
+        );
+        return;
+      }
+
       console.log('Opening document:', document.path);
 
       // Mark document as viewed
@@ -413,23 +426,44 @@ export default function DocumentsScreen() {
         );
       }
 
+      // Set intent as active
+      setIntentActive(true);
+
       if (Platform.OS === 'ios') {
         // On iOS, use Sharing.shareAsync to open the PDF
         await Sharing.shareAsync(document.path, {
           UTI: 'com.adobe.pdf',
           dialogTitle: `Open ${document.title}`,
         });
+        // iOS sharing doesn't have a callback, so we set a timeout to reset the flag
+        setTimeout(() => {
+          setIntentActive(false);
+        }, 1000);
       } else {
-        // On Android, use IntentLauncher to open the PDF
-        const cUri = await FileSystem.getContentUriAsync(document.path);
-        await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-          data: cUri,
-          flags: 1,
-          type: 'application/pdf',
-        });
+        try {
+          // On Android, use IntentLauncher to open the PDF
+          const cUri = await FileSystem.getContentUriAsync(document.path);
+          await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
+            data: cUri,
+            flags: 1,
+            type: 'application/pdf',
+          });
+        } catch (error) {
+          console.error('Error launching intent:', error);
+          Alert.alert(
+            'Error',
+            'Could not open the document. Please try again later.'
+          );
+        } finally {
+          // Reset the intent active flag
+          setIntentActive(false);
+        }
       }
     } catch (error) {
       console.error('Error opening document:', error);
+      // Make sure to reset the flag in case of error
+      setIntentActive(false);
+      Alert.alert('Error', 'Failed to open document: ' + error.message);
     }
   };
 
@@ -445,10 +479,29 @@ export default function DocumentsScreen() {
     if (!document.path) return;
 
     try {
+      // Check if an intent is already active
+      if (intentActive) {
+        console.log('An intent is already active, please wait');
+        Alert.alert(
+          'Please Wait',
+          'Another operation is in progress. Please wait for it to complete.'
+        );
+        return;
+      }
+
       setActiveDropdownId(null);
+      setIntentActive(true);
+      
       await Sharing.shareAsync(document.path);
+      
+      // Reset the intent active flag after a short delay
+      setTimeout(() => {
+        setIntentActive(false);
+      }, 1000);
     } catch (error) {
       console.error('Error sharing document:', error);
+      setIntentActive(false);
+      Alert.alert('Error', 'Failed to share document: ' + error.message);
     }
   };
 
