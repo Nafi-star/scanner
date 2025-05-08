@@ -4,7 +4,6 @@ import {
   View,
   Text,
   StyleSheet,
-  FlatList,
   TouchableOpacity,
   Platform,
   Dimensions,
@@ -13,6 +12,8 @@ import {
   TextInput,
   Modal,
   ActivityIndicator,
+  SectionList,
+  Image,
 } from 'react-native';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import * as FileSystem from 'expo-file-system';
@@ -22,7 +23,6 @@ import { useFocusEffect, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import {
   MoreVertical,
-  Eye,
   Share2,
   Trash2,
   Edit,
@@ -30,9 +30,11 @@ import {
   Circle,
   X,
   Send,
+  Search,
+  Database,
+  FileCheck,
 } from 'lucide-react-native';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
-import DocumentItem from '../components/DocumentItem';
 
 // Add import for useDispatch and the saveDocument thunk
 import { useDispatch } from 'react-redux';
@@ -59,6 +61,18 @@ interface SavedDocument {
   documentSubtype?: string;
   companyName?: string;
   companyId?: number; // Add companyId field
+  documentSize?: string; // Add document size
+  status?: {
+    inDatabase: boolean;
+    recorded: boolean;
+    reported: boolean;
+  };
+}
+
+// Interface for section data
+interface Section {
+  title: string;
+  data: SavedDocument[];
 }
 
 // Key for storing viewed document IDs
@@ -69,20 +83,66 @@ const MOCK_DOCUMENTS: SavedDocument[] = [
   {
     id: '1',
     title: 'Invoice #123',
-    date: '2024-02-20',
+    date: '2024-05-08',
     thumbnail:
       'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300',
     documentType: 'purchase',
     documentSubtype: 'Invoice',
+    timestamp: Date.now(),
+    documentSize: '1.2 MB',
+    status: {
+      inDatabase: true,
+      recorded: true,
+      reported: false,
+    },
   },
   {
     id: '2',
     title: 'Contract',
-    date: '2024-02-19',
+    date: '2024-05-08',
     thumbnail:
       'https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300',
     documentType: 'sale',
     documentSubtype: 'Bill',
+    timestamp: Date.now() - 3600000, // 1 hour ago
+    documentSize: '2.4 MB',
+    status: {
+      inDatabase: true,
+      recorded: true,
+      reported: true,
+    },
+  },
+  {
+    id: '3',
+    title: 'Receipt #456',
+    date: '2024-05-07',
+    thumbnail:
+      'https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300',
+    documentType: 'purchase',
+    documentSubtype: 'Receipt',
+    timestamp: Date.now() - 86400000, // Yesterday
+    documentSize: '0.8 MB',
+    status: {
+      inDatabase: true,
+      recorded: false,
+      reported: false,
+    },
+  },
+  {
+    id: '4',
+    title: 'Sales Agreement',
+    date: '2024-05-06',
+    thumbnail:
+      'https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300',
+    documentType: 'sale',
+    documentSubtype: 'Contract',
+    timestamp: Date.now() - 172800000, // 2 days ago
+    documentSize: '3.1 MB',
+    status: {
+      inDatabase: true,
+      recorded: true,
+      reported: true,
+    },
   },
 ];
 
@@ -97,7 +157,7 @@ const uploadFile = (path: string) => {
 
 export default function DocumentsScreen() {
   const router = useRouter();
-  const [documents, setDocuments] = useState<SavedDocument[]>([]);
+  const [documents, setDocuments] = useState<SavedDocument[]>(MOCK_DOCUMENTS); // Initialize with mock data
   const [refreshing, setRefreshing] = useState(false);
   const [selectedDocument, setSelectedDocument] =
     useState<SavedDocument | null>(null);
@@ -128,6 +188,18 @@ export default function DocumentsScreen() {
 
   // Add state to track if an intent is currently active
   const [intentActive, setIntentActive] = useState(false);
+
+  // Add state for search functionality
+  const [searchQuery, setSearchQuery] = useState('');
+  const [isSearchActive, setIsSearchActive] = useState(false);
+
+  // Add state for tab selection
+  const [activeTab, setActiveTab] = useState<'all' | 'purchase' | 'sale'>(
+    'all'
+  );
+
+  // Add state for loading
+  const [isLoading, setIsLoading] = useState(false);
 
   // Add useEffect to handle animation
   useEffect(() => {
@@ -193,9 +265,11 @@ export default function DocumentsScreen() {
   // Update the loadSavedDocuments function to handle the new folder structure
   const loadSavedDocuments = async () => {
     try {
+      setIsLoading(true);
+
       const documentDir = FileSystem.documentDirectory;
       if (!documentDir) {
-        setDocuments(MOCK_DOCUMENTS);
+        setIsLoading(false);
         return;
       }
 
@@ -207,82 +281,69 @@ export default function DocumentsScreen() {
         file.endsWith('_documents')
       );
 
+      let allDocuments: SavedDocument[] = [];
+
       if (companyFolders.length === 0) {
         // If no company folders, check for PDFs in the root directory (backward compatibility)
         const rootFiles = allFiles.filter((file) => file.endsWith('.pdf'));
-        if (rootFiles.length === 0) {
-          setDocuments(MOCK_DOCUMENTS);
-          return;
-        }
-
-        // Process PDFs in root directory
-        const rootDocs = await processFilesInDirectory(documentDir, rootFiles);
-        setDocuments(rootDocs);
-        return;
-      }
-
-      let allDocuments: SavedDocument[] = [];
-
-      // Update the loadSavedDocuments function to pass companyId
-      // Find the part where we process company folders and add the companyId
-      // Inside the loadSavedDocuments function, update the part that processes company folders:
-      for (const companyFolder of companyFolders) {
-        try {
-          // Get company name from folder name
-          const companyName = companyFolder
-            .replace('_documents', '')
-            .replace(/_/g, ' ');
-
-          // Find the company ID from the Redux store based on name
-          const company = companies.find((c) => c.name === companyName);
-          const companyId = company ? company.id : undefined;
-
-          // Get files in the company folder
-          const folderPath = `${documentDir}${companyFolder}/`;
-          const files = await FileSystem.readDirectoryAsync(folderPath);
-          const pdfFiles = files.filter((file) => file.endsWith('.pdf'));
-
-          if (pdfFiles.length > 0) {
-            // Process each PDF file in this company folder
-            const companyDocs = await processFilesInDirectory(
-              folderPath,
-              pdfFiles,
-              companyName,
-              companyId
-            );
-            allDocuments = [...allDocuments, ...companyDocs];
-          }
-        } catch (error) {
-          console.error(
-            `Error processing company folder ${companyFolder}:`,
-            error
+        if (rootFiles.length > 0) {
+          // Process PDFs in root directory
+          const rootDocs = await processFilesInDirectory(
+            documentDir,
+            rootFiles
           );
+          allDocuments = rootDocs;
+        }
+      } else {
+        // Process company folders
+        for (const companyFolder of companyFolders) {
+          try {
+            // Get company name from folder name
+            const companyName = companyFolder
+              .replace('_documents', '')
+              .replace(/_/g, ' ');
+
+            // Find the company ID from the Redux store based on name
+            const company = companies.find((c) => c.name === companyName);
+            const companyId = company ? company.id : undefined;
+
+            // Get files in the company folder
+            const folderPath = `${documentDir}${companyFolder}/`;
+            const files = await FileSystem.readDirectoryAsync(folderPath);
+            const pdfFiles = files.filter((file) => file.endsWith('.pdf'));
+
+            if (pdfFiles.length > 0) {
+              // Process each PDF file in this company folder
+              const companyDocs = await processFilesInDirectory(
+                folderPath,
+                pdfFiles,
+                companyName,
+                companyId
+              );
+              allDocuments = [...allDocuments, ...companyDocs];
+            }
+          } catch (error) {
+            console.error(
+              `Error processing company folder ${companyFolder}:`,
+              error
+            );
+          }
         }
       }
 
-      // If no documents were found in the company folders, fall back to the old method
-      if (allDocuments.length === 0) {
-        const files = await FileSystem.readDirectoryAsync(documentDir);
-        const pdfFiles = files.filter((file) => file.endsWith('.pdf'));
-
-        if (pdfFiles.length === 0) {
-          setDocuments(MOCK_DOCUMENTS);
-          return;
-        }
-
-        const rootDocs = await processFilesInDirectory(documentDir, pdfFiles);
-        allDocuments = rootDocs;
+      // If we found real documents, use them
+      if (allDocuments.length > 0) {
+        // Sort documents by timestamp (newest first)
+        const sortedDocs = [...allDocuments].sort((a, b) => {
+          return b.timestamp! - a.timestamp!;
+        });
+        setDocuments(sortedDocs);
       }
 
-      // Sort documents by timestamp (newest first)
-      const sortedDocs = [...allDocuments].sort((a, b) => {
-        return b.timestamp! - a.timestamp!;
-      });
-
-      setDocuments(sortedDocs);
+      setIsLoading(false);
     } catch (error) {
       console.error('Error loading documents:', error);
-      setDocuments(MOCK_DOCUMENTS);
+      setIsLoading(false);
     }
   };
 
@@ -376,6 +437,18 @@ export default function DocumentsScreen() {
           console.log(`Error loading metadata for document ${id}:`, error);
         }
 
+        // Get file size
+        const fileSizeInBytes = fileInfo.size || 0;
+        const fileSizeInMB = (fileSizeInBytes / (1024 * 1024)).toFixed(1);
+        const documentSize = `${fileSizeInMB} MB`;
+
+        // Generate random status for demo
+        const status = {
+          inDatabase: Math.random() > 0.2,
+          recorded: Math.random() > 0.4,
+          reported: Math.random() > 0.6,
+        };
+
         return {
           id,
           title: displayTitle,
@@ -389,6 +462,8 @@ export default function DocumentsScreen() {
           timestamp: timestamp || fileInfo.modificationTime * 1000,
           companyName: companyPrefix,
           companyId: storedCompanyId, // Use stored company ID if available
+          documentSize,
+          status,
         };
       })
     );
@@ -443,11 +518,14 @@ export default function DocumentsScreen() {
         try {
           // On Android, use IntentLauncher to open the PDF
           const cUri = await FileSystem.getContentUriAsync(document.path);
-          await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
-            data: cUri,
-            flags: 1,
-            type: 'application/pdf',
-          });
+          await IntentLauncher.startActivityAsync(
+            'android.intent.action.VIEW',
+            {
+              data: cUri,
+              flags: 1,
+              type: 'application/pdf',
+            }
+          );
         } catch (error) {
           console.error('Error launching intent:', error);
           Alert.alert(
@@ -491,9 +569,9 @@ export default function DocumentsScreen() {
 
       setActiveDropdownId(null);
       setIntentActive(true);
-      
+
       await Sharing.shareAsync(document.path);
-      
+
       // Reset the intent active flag after a short delay
       setTimeout(() => {
         setIntentActive(false);
@@ -625,12 +703,12 @@ export default function DocumentsScreen() {
     } as any);
 
     console.log(
-      `[UPLOAD] Sending request to: http://51.21.9.171:5001/api/v1/storage/upload/`
+      `[UPLOAD] Sending request to: http://192.168.0.5:3015/api/v1/files/upload/`
     );
 
     // Upload the file to the server
     const uploadResponse = await fetch(
-      `http://51.21.9.171:5001/api/v1/storage/upload/`,
+      `http://192.168.0.5:3015/api/v1/files/upload/`,
       {
         method: 'POST',
         body: formData,
@@ -654,15 +732,14 @@ export default function DocumentsScreen() {
 
     // Get the file URL from the response
     const fileUrl =
-      uploadResult.uploadedFiles?.[0]?.url ||
-      uploadResult.uploadedFiles?.[0]?.fileName;
+      uploadResult.data?.files[0]?.url || uploadResult.data?.files[0]?.filename;
 
     if (!fileUrl) {
       console.log(`[UPLOAD] Error: No URL in response`);
       throw new Error('File upload response does not contain a URL');
     }
 
-    const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
+    const fullUrl = fileUrl;
     console.log(`[UPLOAD] Successfully uploaded. URL: ${fullUrl}`);
 
     return fileUrl;
@@ -687,7 +764,7 @@ export default function DocumentsScreen() {
       // First upload the file to get a URL
       console.log('[SEND] Uploading file:', document.path);
       const fileUrl = await uploadSingleFile(document.path, token);
-      const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
+      const fullUrl = fileUrl;
       console.log('[SEND] Uploaded file URL:', fullUrl);
 
       // Use document's companyId and companyName directly
@@ -702,7 +779,7 @@ export default function DocumentsScreen() {
 
       // Create the payload with the specified JSON structure
       const payload = {
-        name: `${companyName} - ${document.title || 'Document'}`,
+        name: `${document.title || 'Document'}`,
         files: [
           {
             url: fullUrl,
@@ -851,7 +928,7 @@ export default function DocumentsScreen() {
               `Uploading file ${processedFiles}/${docsToSend.length}...`
             );
             const fileUrl = await uploadSingleFile(doc.path!, token);
-            const fullUrl = `http://51.21.9.171:5001/api/v1/storage/${fileUrl}`;
+            const fullUrl = fileUrl;
 
             console.log(`[BATCH] Successfully uploaded file. URL: ${fullUrl}`);
 
@@ -887,7 +964,7 @@ export default function DocumentsScreen() {
 
           // Create the payload with all files for this company
           const payload = {
-            name: `${companyName} - Batch Upload (${uploadedUrls.length} files)`,
+            name: `${companyName} - Upload (${uploadedUrls.length} files)`,
             files: uploadedUrls,
             service_type: 'Services',
             amount: 200,
@@ -992,16 +1069,6 @@ export default function DocumentsScreen() {
     });
   };
 
-  // Edit document
-  // const editDocument = (document: SavedDocument) => {
-  //   setActionSheetVisible(false);
-  //   // Navigate to edit screen with document details
-  //   router.push({
-  //     pathname: '/document-edit',
-  //     params: { documentId: document.id },
-  //   });
-  // };
-
   // Add pages to document
   const addPagesToDocument = (document: SavedDocument) => {
     setActionSheetVisible(false);
@@ -1038,8 +1105,113 @@ export default function DocumentsScreen() {
     }
   };
 
+  // Toggle search bar visibility
+  const toggleSearch = () => {
+    setIsSearchActive(!isSearchActive);
+    if (isSearchActive) {
+      setSearchQuery('');
+    }
+  };
+
+  // Filter documents based on search query and active tab
+  const getFilteredDocuments = () => {
+    let filtered = [...documents];
+
+    // Filter by tab
+    if (activeTab !== 'all') {
+      filtered = filtered.filter((doc) => doc.documentType === activeTab);
+    }
+
+    // Filter by search query
+    if (searchQuery.trim()) {
+      const query = searchQuery.toLowerCase();
+      filtered = filtered.filter(
+        (doc) =>
+          doc.title.toLowerCase().includes(query) ||
+          doc.documentSubtype?.toLowerCase().includes(query) ||
+          doc.companyName?.toLowerCase().includes(query)
+      );
+    }
+
+    return filtered;
+  };
+
+  // Group documents by date sections
+  const getDocumentSections = (): Section[] => {
+    const filteredDocs = getFilteredDocuments();
+
+    if (filteredDocs.length === 0) {
+      return [];
+    }
+
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const yesterday = new Date(today);
+    yesterday.setDate(yesterday.getDate() - 1);
+
+    const sections: { [key: string]: SavedDocument[] } = {};
+
+    filteredDocs.forEach((doc) => {
+      const docDate = new Date(doc.timestamp || 0);
+      docDate.setHours(0, 0, 0, 0);
+
+      let sectionTitle: string;
+
+      if (docDate.getTime() === today.getTime()) {
+        sectionTitle = 'Today';
+      } else if (docDate.getTime() === yesterday.getTime()) {
+        sectionTitle = 'Yesterday';
+      } else {
+        // Format as Month Day (e.g., "May 2")
+        sectionTitle = docDate.toLocaleDateString('en-US', {
+          month: 'long',
+          day: 'numeric',
+        });
+      }
+
+      if (!sections[sectionTitle]) {
+        sections[sectionTitle] = [];
+      }
+
+      sections[sectionTitle].push(doc);
+    });
+
+    // Convert to array of sections
+    return Object.keys(sections).map((title) => ({
+      title,
+      data: sections[title],
+    }));
+  };
+
+  const renderSectionHeader = ({ section }: { section: Section }) => (
+    <View style={styles.sectionHeader}>
+      <Text style={styles.sectionHeaderText}>{section.title}</Text>
+      <View style={styles.sectionDivider} />
+    </View>
+  );
+
+  // Update the renderItem function to format the time with a more compact format
   const renderItem = ({ item }: { item: SavedDocument }) => {
     const isSelected = selectedDocuments.includes(item.id);
+
+    // Format the date and time - use a more compact time format
+    const dateObj = new Date(item.timestamp || Date.now());
+    const formattedTime = dateObj.toLocaleTimeString([], {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    // Document size (would come from actual file info)
+    const documentSize = item.documentSize || '1.2 MB';
+
+    // Document status (would come from API)
+    const documentStatus = item.status || {
+      inDatabase: true,
+      recorded: Math.random() > 0.3, // Random for demo
+      reported: Math.random() > 0.6, // Random for demo
+    };
 
     return (
       <TouchableOpacity
@@ -1065,21 +1237,61 @@ export default function DocumentsScreen() {
             selectionMode && styles.documentWrapperWithSelection,
           ]}
         >
-          <DocumentItem
-            title={item.title}
-            date={item.date}
-            thumbnail={item.thumbnail}
-            isPdf={item.isPdf}
-            documentType={item.documentType}
-            documentSubtype={item.documentSubtype}
-            isNew={item.isNew}
-            onSend={() => sendDocumentToAPI(item)}
-            companyId={item.companyId} // Display company ID
-          />
+          <View style={styles.documentCard}>
+            <View style={styles.documentCardContent}>
+              {/* Thumbnail */}
+              <Image
+                source={{ uri: item.thumbnail }}
+                style={styles.documentThumbnail}
+              />
+
+              {/* Document Info */}
+              <View style={styles.documentInfo}>
+                <Text style={styles.documentTitle} numberOfLines={1}>
+                  {item.title}
+                </Text>
+
+                <View style={styles.documentDetailsRow}>
+                  <Text style={styles.documentSize}>{documentSize}</Text>
+                  <Text style={styles.documentDate}>{item.date}</Text>
+                  <Text style={styles.documentTime}>{formattedTime}</Text>
+                </View>
+
+                {/* Status Indicators */}
+                <View style={styles.statusIndicators}>
+                  <View style={styles.statusItem}>
+                    <Database
+                      size={16}
+                      color={documentStatus.inDatabase ? '#4CAF50' : '#ccc'}
+                    />
+                  </View>
+                  <View style={styles.statusItem}>
+                    <CheckCircle
+                      size={16}
+                      color={documentStatus.recorded ? '#2196F3' : '#ccc'}
+                    />
+                  </View>
+                  <View style={styles.statusItem}>
+                    <FileCheck
+                      size={16}
+                      color={documentStatus.reported ? '#FF9800' : '#ccc'}
+                    />
+                  </View>
+                </View>
+              </View>
+            </View>
+          </View>
         </View>
 
         {!selectionMode && (
           <View style={styles.actionsContainer}>
+            <TouchableOpacity
+              style={styles.sendButton}
+              onPress={() => sendDocumentToAPI(item)}
+              disabled={isSending}
+            >
+              <Send size={20} color="#007AFF" />
+            </TouchableOpacity>
             <TouchableOpacity
               style={styles.menuButton}
               onPress={() => toggleDropdown(item.id)}
@@ -1094,6 +1306,68 @@ export default function DocumentsScreen() {
 
   return (
     <View style={styles.container}>
+      {/* Search bar */}
+      <View style={styles.searchContainer}>
+        <View style={styles.searchInputContainer}>
+          <Search size={20} color="#666" style={styles.searchIcon} />
+          <TextInput
+            style={styles.searchInput}
+            placeholder="Search documents..."
+            value={searchQuery}
+            onChangeText={setSearchQuery}
+            placeholderTextColor="#999"
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery('')}>
+              <X size={20} color="#666" />
+            </TouchableOpacity>
+          )}
+        </View>
+      </View>
+
+      {/* Tab navigation */}
+      <View style={styles.tabContainer}>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'all' && styles.activeTab]}
+          onPress={() => setActiveTab('all')}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === 'all' && styles.activeTabText,
+            ]}
+          >
+            All
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'purchase' && styles.activeTab]}
+          onPress={() => setActiveTab('purchase')}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === 'purchase' && styles.activeTabText,
+            ]}
+          >
+            Purchase
+          </Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === 'sale' && styles.activeTab]}
+          onPress={() => setActiveTab('sale')}
+        >
+          <Text
+            style={[
+              styles.tabText,
+              activeTab === 'sale' && styles.activeTabText,
+            ]}
+          >
+            Sale
+          </Text>
+        </TouchableOpacity>
+      </View>
+
       {/* Selection mode header */}
       {selectionMode && (
         <View style={styles.selectionHeader}>
@@ -1126,22 +1400,29 @@ export default function DocumentsScreen() {
         </View>
       )}
 
-      {documents.length > 0 ? (
-        <FlatList
-          data={documents}
+      {isLoading ? (
+        <View style={styles.loadingContainer}>
+          <ActivityIndicator size="large" color="#007AFF" />
+        </View>
+      ) : getFilteredDocuments().length > 0 ? (
+        <SectionList
+          sections={getDocumentSections()}
           keyExtractor={(item) => item.id}
           renderItem={renderItem}
+          renderSectionHeader={renderSectionHeader}
           contentContainerStyle={styles.list}
+          stickySectionHeadersEnabled={false}
         />
       ) : (
         <View style={styles.emptyState}>
-          <Text style={styles.emptyStateText}>No documents yet</Text>
+          <Text style={styles.emptyStateText}>No documents found</Text>
           <Text style={styles.emptyStateSubtext}>
-            Start scanning documents to see them here
+            {searchQuery.trim()
+              ? 'Try a different search term'
+              : activeTab !== 'all'
+              ? `No ${activeTab} documents available`
+              : 'Start scanning documents to see them here'}
           </Text>
-          <TouchableOpacity style={styles.scanButton} onPress={handleScanPress}>
-            <Text style={styles.scanButtonText}>Scan Document</Text>
-          </TouchableOpacity>
         </View>
       )}
 
@@ -1240,23 +1521,7 @@ export default function DocumentsScreen() {
                 {selectedDocument.title}
               </Text>
             )}
-            {selectedDocument && selectedDocument.companyId && (
-              <Text style={styles.actionSheetSubtitle}>
-                Company ID: {selectedDocument.companyId}
-              </Text>
-            )}
           </View>
-
-          <TouchableOpacity
-            style={styles.actionSheetItem}
-            onPress={() => {
-              if (selectedDocument) openDocument(selectedDocument);
-              setActionSheetVisible(false);
-            }}
-          >
-            <Eye size={22} color="#007AFF" />
-            <Text style={styles.actionSheetItemText}>Open</Text>
-          </TouchableOpacity>
 
           <TouchableOpacity
             style={styles.actionSheetItem}
@@ -1267,16 +1532,6 @@ export default function DocumentsScreen() {
             <Edit size={22} color="#007AFF" />
             <Text style={styles.actionSheetItemText}>Rename</Text>
           </TouchableOpacity>
-
-          {/* <TouchableOpacity
-            style={styles.actionSheetItem}
-            onPress={() => {
-              if (selectedDocument) editDocument(selectedDocument);
-            }}
-          >
-            <Edit size={22} color="#007AFF" />
-            <Text style={styles.actionSheetItemText}>Edit</Text>
-          </TouchableOpacity> */}
 
           <TouchableOpacity
             style={styles.actionSheetItem}
@@ -1292,13 +1547,12 @@ export default function DocumentsScreen() {
           {/* <TouchableOpacity
             style={styles.actionSheetItem}
             onPress={() => {
-              if (selectedDocument) sendDocumentToAPI(selectedDocument);
+              if (selectedDocument) sendDocumentToAPI(selectedDocument)
+              setActionSheetVisible(false)
             }}
           >
             <Send size={22} color="#007AFF" />
-            <Text style={styles.actionSheetItemText}>
-              {isSending ? 'Sending...' : 'Send to API'}
-            </Text>
+            <Text style={styles.actionSheetItemText}>{isSending ? "Sending..." : "Send to API"}</Text>
           </TouchableOpacity> */}
 
           <TouchableOpacity
@@ -1331,6 +1585,8 @@ export default function DocumentsScreen() {
   );
 }
 
+// Update the styles to improve spacing and layout
+// Replace the document card related styles with these updated ones
 const styles = StyleSheet.create({
   container: {
     flex: 1,
@@ -1354,8 +1610,79 @@ const styles = StyleSheet.create({
     fontWeight: '700',
     color: '#333',
   },
+  // Search styles
+  searchContainer: {
+    backgroundColor: '#fff',
+    paddingTop: Platform.OS === 'ios' ? 60 : 20,
+    paddingBottom: 10,
+    paddingHorizontal: 16,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  searchInputContainer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#f2f2f2',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    height: 40,
+  },
+  searchIcon: {
+    marginRight: 8,
+  },
+  searchInput: {
+    flex: 1,
+    height: 40,
+    fontSize: 16,
+    color: '#333',
+  },
+  // Tab styles
+  tabContainer: {
+    flexDirection: 'row',
+    backgroundColor: '#fff',
+    paddingHorizontal: 16,
+    paddingBottom: 0,
+    borderBottomWidth: 1,
+    borderBottomColor: '#eee',
+  },
+  tab: {
+    paddingVertical: 10,
+    paddingHorizontal: 16,
+    marginRight: 8,
+    borderBottomWidth: 2,
+    borderBottomColor: 'transparent',
+  },
+  activeTab: {
+    borderBottomColor: '#007AFF',
+  },
+  tabText: {
+    fontSize: 14,
+    fontWeight: '600',
+    color: '#666',
+  },
+  activeTabText: {
+    color: '#007AFF',
+  },
+  // Section styles
+  sectionHeader: {
+    paddingTop: 20,
+    paddingBottom: 8,
+    backgroundColor: '#f8f9fa',
+  },
+  sectionHeaderText: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#666',
+    marginBottom: 8,
+    paddingHorizontal: 16,
+  },
+  sectionDivider: {
+    height: 1,
+    backgroundColor: '#eee',
+  },
   list: {
     padding: 16,
+    paddingTop: 0,
   },
   documentContainer: {
     flexDirection: 'row',
@@ -1375,6 +1702,10 @@ const styles = StyleSheet.create({
     position: 'relative',
   },
   menuButton: {
+    padding: 8,
+    borderRadius: 20,
+  },
+  sendButton: {
     padding: 8,
     borderRadius: 20,
   },
@@ -1625,8 +1956,7 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'space-between',
     backgroundColor: '#fff',
-    paddingTop: Platform.OS === 'ios' ? 60 : 20,
-    paddingBottom: 15,
+    paddingVertical: 15,
     paddingHorizontal: 20,
     borderBottomWidth: 1,
     borderBottomColor: '#eee',
@@ -1668,5 +1998,76 @@ const styles = StyleSheet.create({
   },
   disabledButton: {
     opacity: 0.5,
+  },
+  // Update document card styles
+  documentCard: {
+    backgroundColor: '#fff',
+    borderRadius: 12,
+    overflow: 'hidden',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.1,
+    shadowRadius: 4,
+    elevation: 2,
+    marginBottom: 4,
+    width: '100%',
+  },
+  documentCardContent: {
+    flexDirection: 'row',
+    padding: 14,
+    alignItems: 'center',
+  },
+  documentThumbnail: {
+    width: 50,
+    height: 70,
+    borderRadius: 8,
+    marginRight: 14,
+  },
+  documentInfo: {
+    flex: 1,
+    justifyContent: 'center',
+  },
+  documentTitle: {
+    fontSize: 16,
+    fontWeight: '600',
+    color: '#333',
+    marginBottom: 6,
+  },
+  documentDetailsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginBottom: 6,
+  },
+  documentSize: {
+    fontSize: 14,
+    color: '#666',
+    marginRight: 12,
+  },
+  documentDate: {
+    fontSize: 14,
+    color: '#666',
+    marginRight: 8,
+  },
+  documentTime: {
+    fontSize: 14,
+    color: '#666',
+  },
+  statusIndicators: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  statusItem: {
+    marginRight: 12,
+  },
+  // Loading state
+  loadingContainer: {
+    flex: 1,
+    justifyContent: 'center',
+    alignItems: 'center',
+  },
+  loadingText: {
+    marginTop: 12,
+    fontSize: 16,
+    color: '#666',
   },
 });

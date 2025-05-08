@@ -27,7 +27,7 @@ export default function SplashScreen() {
 
     // Navigate to get started screen after 4 seconds
     const timer = setTimeout(() => {
-      router.replace("/get-started")
+      router.replace("/auth")
     }, 4000)
 
     return () => clearTimeout(timer)
@@ -45,7 +45,7 @@ export default function SplashScreen() {
         ]}
       >
         <Image
-          source={{ uri: "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=500" }}
+          source={require('@/assets/images/Vector.png')}
           style={styles.logo}
         />
         <Text style={styles.appName}>Document Scanner</Text>
@@ -65,14 +65,13 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logo: {
-    width: 150,
-    height: 150,
-    borderRadius: 20,
+    // width: 150,
+    // height: 150,
+    // borderRadius: 20,
   },
   appName: {
     marginTop: 20,
     fontSize: 24,
     fontFamily: "Inter_700Bold",
-    color: "#007AFF",
   },
 })
