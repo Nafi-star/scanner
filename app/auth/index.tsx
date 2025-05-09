@@ -82,12 +82,6 @@ export default function AuthScreen() {
 
           <View style={styles.contentWrapper}>
             <View style={styles.content}>
-              <Image
-                source={require('@/assets/images/Vector.png')}
-                style={styles.logo}
-                resizeMode="cover"
-              />
-
               <View style={styles.titleContainer}>
                 <Text style={styles.title}>Welcome Back</Text>
                 <Text style={styles.subtitle}>Sign in to continue</Text>

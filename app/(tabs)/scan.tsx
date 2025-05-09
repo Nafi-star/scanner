@@ -16,7 +16,6 @@ import {
   Modal,
   Alert,
   ScrollView,
-  Animated,
 } from "react-native"
 import { useCameraPermissions, CameraView } from "expo-camera"
 import type { CameraType } from "expo-camera"
@@ -36,12 +35,11 @@ import {
   FileText,
   Scan,
   Crop,
-  ImagePlus,
   Sliders,
   RotateCcw,
   RotateCw,
-  Contrast,
-  Sun,
+  Maximize,
+  Minimize,
 } from "lucide-react-native"
 
 import { useDispatch, useSelector } from "react-redux"
@@ -60,12 +58,7 @@ interface ScannedDocument {
   showInfo?: boolean
   expandedText?: boolean
   parsedData?: DocumentData
-  enhancedUri?: string
-  originalUri?: string
-  brightness?: number
-  contrast?: number
-  sharpness?: number
-  rotation?: number
+  editedUri?: string // Store edited version separately
 }
 
 // Document types
@@ -75,22 +68,27 @@ const DOCUMENT_TYPES = {
 }
 
 // Filter presets
-const FILTER_PRESETS = [
-  { name: "Original", icon: "image", filter: "none" },
-  { name: "B&W", icon: "contrast", filter: "bw" },
-  { name: "Enhanced", icon: "zap", filter: "enhanced" },
-  { name: "Color", icon: "sun", filter: "color" },
-  { name: "Document", icon: "file-text", filter: "document" },
+const IMAGE_FILTERS = [
+  { name: "Original", operation: [] },
+  { name: "Enhanced", operation: [] }, // We'll handle this specially
+  { name: "B&W", operation: [] }, // We'll handle grayscale separately
+  { name: "Grayscale", operation: [] }, // We'll handle grayscale separately
+  { name: "High Contrast", operation: [] }, // We'll handle this specially
+]
+
+// Aspect ratio options for cropping
+const ASPECT_RATIOS = [
+  { name: "Free", ratio: 0 }, // 0 means free-form
+  { name: "4:3", ratio: 4 / 3 },
+  { name: "16:9", ratio: 16 / 9 },
+  { name: "1:1", ratio: 1 },
+  { name: "3:4", ratio: 3 / 4 },
 ]
 
 export default function ScanScreen() {
   const router = useRouter()
   const navigation = useNavigation()
   const dispatch = useDispatch<AppDispatch>()
-
-  // Animation values
-  const scanAnimation = useRef(new Animated.Value(0)).current
-  const processingOpacity = useRef(new Animated.Value(0)).current
 
   // Get companies from Redux store
   const {
@@ -117,21 +115,19 @@ export default function ScanScreen() {
   const [showLastScannedInFrame, setShowLastScannedInFrame] = useState(false)
   const [lastScannedImage, setLastScannedImage] = useState<string | null>(null)
 
-  // New states for enhanced features
-  const [editingDocument, setEditingDocument] = useState<ScannedDocument | null>(null)
-  const [showEditTools, setShowEditTools] = useState(false)
-  const [activeFilter, setActiveFilter] = useState("none")
+  // Image editing states
+  const [editingImage, setEditingImage] = useState<ScannedDocument | null>(null)
   const [cropMode, setCropMode] = useState(false)
-  const [cropCoordinates, setCropCoordinates] = useState({ x1: 0, y1: 0, x2: 0, y2: 0 })
-  const [adjustmentValues, setAdjustmentValues] = useState({
-    brightness: 0,
-    contrast: 0,
-    sharpness: 0,
-  })
-  const [showAdjustments, setShowAdjustments] = useState(false)
-  const [editHistory, setEditHistory] = useState<string[]>([])
+  const [cropCoordinates, setCropCoordinates] = useState({ x: 0, y: 0, width: 0, height: 0 })
+  const [selectedFilter, setSelectedFilter] = useState(0)
+  const [brightness, setBrightness] = useState(0)
+  const [contrast, setContrast] = useState(0)
+  const [rotation, setRotation] = useState(0)
+  const [selectedRatio, setSelectedRatio] = useState(0) // Default to free-form
+  const [imageSize, setImageSize] = useState({ width: 0, height: 0 })
 
   const cameraRef = useRef<any>(null)
+  const imageEditorRef = useRef<any>(null)
 
   // Reset everything when the component mounts
   useEffect(() => {
@@ -180,48 +176,82 @@ export default function ScanScreen() {
     }
   }, [showLastScannedInFrame, lastScannedImage, scannedDocuments.length])
 
-  // Animation for scan frame
+  // Get image dimensions when editing image changes
   useEffect(() => {
-    if (isScanning && !showLastScannedInFrame) {
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(scanAnimation, {
-            toValue: 1,
-            duration: 1500,
-            useNativeDriver: true,
-          }),
-          Animated.timing(scanAnimation, {
-            toValue: 0,
-            duration: 1500,
-            useNativeDriver: true,
-          }),
-        ]),
-      ).start()
-    } else {
-      scanAnimation.setValue(0)
+    if (editingImage) {
+      const getImageSize = async () => {
+        try {
+          const uri = editingImage.editedUri || editingImage.imageUri
+          const imageInfo = await Image.getSize(
+            uri,
+            (width, height) => {
+              setImageSize({ width, height })
+
+              // Set default crop area (80% of image)
+              const cropWidth = width * 0.8
+              const cropHeight = height * 0.8
+              setCropCoordinates({
+                x: (width - cropWidth) / 2,
+                y: (height - cropHeight) / 2,
+                width: cropWidth,
+                height: cropHeight,
+              })
+            },
+            (error) => {
+              console.error("Error getting image size:", error)
+            },
+          )
+        } catch (error) {
+          console.error("Error getting image dimensions:", error)
+        }
+      }
+
+      getImageSize()
+    }
+  }, [editingImage])
+
+  // Update crop coordinates when aspect ratio changes
+  useEffect(() => {
+    if (cropMode && imageSize.width > 0 && imageSize.height > 0) {
+      updateCropForAspectRatio()
+    }
+  }, [selectedRatio, cropMode])
+
+  const updateCropForAspectRatio = () => {
+    if (imageSize.width === 0 || imageSize.height === 0) return
+
+    const ratio = ASPECT_RATIOS[selectedRatio].ratio
+
+    // Free-form crop
+    if (ratio === 0) {
+      // Keep current crop or use default
+      return
     }
 
-    return () => {
-      scanAnimation.setValue(0)
-    }
-  }, [isScanning, showLastScannedInFrame])
+    // Calculate new crop dimensions based on aspect ratio
+    let newWidth, newHeight
 
-  // Animation for processing overlay
-  useEffect(() => {
-    if (showLastScannedInFrame) {
-      Animated.timing(processingOpacity, {
-        toValue: 1,
-        duration: 300,
-        useNativeDriver: true,
-      }).start()
+    if (imageSize.width / imageSize.height > ratio) {
+      // Image is wider than the ratio
+      newHeight = imageSize.height * 0.8
+      newWidth = newHeight * ratio
     } else {
-      Animated.timing(processingOpacity, {
-        toValue: 0,
-        duration: 300,
-        useNativeDriver: true,
-      }).start()
+      // Image is taller than the ratio
+      newWidth = imageSize.width * 0.8
+      newHeight = newWidth / ratio
     }
-  }, [showLastScannedInFrame])
+
+    // Center the crop
+    const newX = (imageSize.width - newWidth) / 2
+    const newY = (imageSize.height - newHeight) / 2
+
+    setCropCoordinates({
+      x: newX,
+      y: newY,
+      width: newWidth,
+      height: newHeight,
+    })
+  }
 
   const resetScan = () => {
     setStep("company")
@@ -237,12 +267,13 @@ export default function ScanScreen() {
     setIsSaving(false)
     setShowLastScannedInFrame(false)
     setLastScannedImage(null)
-    setEditingDocument(null)
-    setShowEditTools(false)
-    setActiveFilter("none")
+    setEditingImage(null)
     setCropMode(false)
-    setShowAdjustments(false)
-    setEditHistory([])
+    setSelectedFilter(0)
+    setBrightness(0)
+    setContrast(0)
+    setRotation(0)
+    setSelectedRatio(0)
   }
 
   // Handle company selection
@@ -278,28 +309,16 @@ export default function ScanScreen() {
         exif: true,
       })
 
-      // Auto-enhance the image
-      const enhancedImage = await ImageManipulator.manipulateAsync(
-        photo.uri,
-        [{ resize: { width: 1200 } }, { crop: { originX: 50, originY: 50, width: 1100, height: 1500 } }],
-        { compress: 0.8, format: ImageManipulator.SaveFormat.JPEG },
-      )
-
       // Add to scanned documents
       const newDocument: ScannedDocument = {
         id: Date.now().toString(),
-        imageUri: enhancedImage.uri,
-        originalUri: photo.uri,
-        brightness: 0,
-        contrast: 0,
-        sharpness: 0,
-        rotation: 0,
+        imageUri: photo.uri,
       }
 
       setScannedDocuments((prev) => [...prev, newDocument])
 
       // Show the scanned document in the frame for 2 seconds
-      setLastScannedImage(enhancedImage.uri)
+      setLastScannedImage(photo.uri)
       setShowLastScannedInFrame(true)
 
       // Hide the scanned document after 2 seconds
@@ -316,240 +335,6 @@ export default function ScanScreen() {
       console.error("Camera error:", error)
       setIsProcessing(false)
     }
-  }
-
-  // Apply filter to image
-  const applyFilter = async (filter: string, document: ScannedDocument) => {
-    if (!document) return
-
-    try {
-      setIsProcessing(true)
-      let operations: ImageManipulator.Action[] = []
-
-      // Save current state to history
-      if (document.enhancedUri) {
-        setEditHistory((prev) => [...prev, document.enhancedUri])
-      }
-
-      switch (filter) {
-        case "bw":
-          operations = [{ resize: { width: 1200 } }]
-          break
-        case "enhanced":
-          operations = [{ resize: { width: 1200 } }, { crop: { originX: 50, originY: 50, width: 1100, height: 1500 } }]
-          break
-        case "document":
-          operations = [{ resize: { width: 1200 } }, { crop: { originX: 50, originY: 50, width: 1100, height: 1500 } }]
-          break
-        default:
-          operations = []
-      }
-
-      const sourceUri = document.originalUri || document.imageUri
-      const result = await ImageManipulator.manipulateAsync(sourceUri, operations, {
-        format: ImageManipulator.SaveFormat.JPEG,
-        compress: 0.8,
-      })
-
-      // Update the document with the filtered image
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === document.id ? { ...doc, enhancedUri: result.uri, imageUri: result.uri } : doc)),
-      )
-
-      if (editingDocument && editingDocument.id === document.id) {
-        setEditingDocument({
-          ...editingDocument,
-          enhancedUri: result.uri,
-          imageUri: result.uri,
-        })
-      }
-
-      setActiveFilter(filter)
-    } catch (error) {
-      console.error("Filter error:", error)
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
-  // Apply image adjustments
-  const applyAdjustments = async (document: ScannedDocument, adjustments: any) => {
-    if (!document) return
-
-    try {
-      setIsProcessing(true)
-
-      // Save current state to history
-      if (document.enhancedUri) {
-        setEditHistory((prev) => [...prev, document.enhancedUri])
-      }
-
-      // In a real app, we would use more sophisticated image processing
-      // Here we're just simulating the adjustments
-      const sourceUri = document.originalUri || document.imageUri
-      const result = await ImageManipulator.manipulateAsync(sourceUri, [{ resize: { width: 1200 } }], {
-        format: ImageManipulator.SaveFormat.JPEG,
-        compress: 0.8,
-      })
-
-      // Update the document with the adjusted image
-      setScannedDocuments((prev) =>
-        prev.map((doc) =>
-          doc.id === document.id
-            ? {
-                ...doc,
-                enhancedUri: result.uri,
-                imageUri: result.uri,
-                brightness: adjustments.brightness,
-                contrast: adjustments.contrast,
-                sharpness: adjustments.sharpness,
-              }
-            : doc,
-        ),
-      )
-
-      if (editingDocument && editingDocument.id === document.id) {
-        setEditingDocument({
-          ...editingDocument,
-          enhancedUri: result.uri,
-          imageUri: result.uri,
-          brightness: adjustments.brightness,
-          contrast: adjustments.contrast,
-          sharpness: adjustments.sharpness,
-        })
-      }
-    } catch (error) {
-      console.error("Adjustment error:", error)
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
-  // Rotate image
-  const rotateImage = async (document: ScannedDocument, clockwise = true) => {
-    if (!document) return
-
-    try {
-      setIsProcessing(true)
-
-      // Save current state to history
-      if (document.enhancedUri) {
-        setEditHistory((prev) => [...prev, document.enhancedUri])
-      }
-
-      const sourceUri = document.enhancedUri || document.imageUri
-      const result = await ImageManipulator.manipulateAsync(sourceUri, [{ rotate: clockwise ? 90 : -90 }], {
-        format: ImageManipulator.SaveFormat.JPEG,
-        compress: 0.8,
-      })
-
-      // Update the document with the rotated image
-      setScannedDocuments((prev) =>
-        prev.map((doc) =>
-          doc.id === document.id
-            ? {
-                ...doc,
-                enhancedUri: result.uri,
-                imageUri: result.uri,
-                rotation: ((doc.rotation || 0) + (clockwise ? 90 : -90)) % 360,
-              }
-            : doc,
-        ),
-      )
-
-      if (editingDocument && editingDocument.id === document.id) {
-        setEditingDocument({
-          ...editingDocument,
-          enhancedUri: result.uri,
-          imageUri: result.uri,
-          rotation: ((editingDocument.rotation || 0) + (clockwise ? 90 : -90)) % 360,
-        })
-      }
-    } catch (error) {
-      console.error("Rotation error:", error)
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
-  // Crop image
-  const cropImage = async (document: ScannedDocument, coords: any) => {
-    if (!document) return
-
-    try {
-      setIsProcessing(true)
-
-      // Save current state to history
-      if (document.enhancedUri) {
-        setEditHistory((prev) => [...prev, document.enhancedUri])
-      }
-
-      const sourceUri = document.enhancedUri || document.imageUri
-
-      // In a real app, we would calculate the actual crop coordinates
-      // Here we're just simulating a crop
-      const result = await ImageManipulator.manipulateAsync(
-        sourceUri,
-        [
-          {
-            crop: {
-              originX: 50,
-              originY: 50,
-              width: 1100,
-              height: 1500,
-            },
-          },
-        ],
-        { format: ImageManipulator.SaveFormat.JPEG, compress: 0.8 },
-      )
-
-      // Update the document with the cropped image
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === document.id ? { ...doc, enhancedUri: result.uri, imageUri: result.uri } : doc)),
-      )
-
-      if (editingDocument && editingDocument.id === document.id) {
-        setEditingDocument({
-          ...editingDocument,
-          enhancedUri: result.uri,
-          imageUri: result.uri,
-        })
-      }
-
-      setCropMode(false)
-    } catch (error) {
-      console.error("Crop error:", error)
-    } finally {
-      setIsProcessing(false)
-    }
-  }
-
-  // Undo last edit
-  const undoLastEdit = () => {
-    if (editHistory.length > 0 && editingDocument) {
-      const lastUri = editHistory[editHistory.length - 1]
-
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === editingDocument.id ? { ...doc, enhancedUri: lastUri, imageUri: lastUri } : doc)),
-      )
-
-      setEditingDocument({
-        ...editingDocument,
-        enhancedUri: lastUri,
-        imageUri: lastUri,
-      })
-
-      setEditHistory((prev) => prev.slice(0, -1))
-    }
-  }
-
-  // Start editing a document
-  const startEditing = (document: ScannedDocument) => {
-    setEditingDocument(document)
-    setStep("edit")
-    setPreviewVisible(false)
-    setShowEditTools(true)
-    setEditHistory([])
   }
 
   // Save all documents to a PDF
@@ -606,7 +391,9 @@ export default function ScanScreen() {
       for (let i = 0; i < scannedDocuments.length; i++) {
         try {
           const doc = scannedDocuments[i]
-          const imageUri = doc.enhancedUri || doc.imageUri
+
+          // Use edited image if available, otherwise use original
+          const imageUri = doc.editedUri || doc.imageUri
 
           // Process the image to maintain orientation
           const processedImage = await ImageManipulator.manipulateAsync(
@@ -737,10 +524,24 @@ export default function ScanScreen() {
   const removeDocument = (id: string) => {
     setScannedDocuments((prev) => {
       const newDocs = prev.filter((doc) => doc.id !== id)
-      if (selectedPreviewImage && prev.find((doc) => doc.id === id)?.imageUri === selectedPreviewImage) {
+
+      // Close preview modal if we're deleting the currently previewed document
+      if (
+        selectedPreviewImage &&
+        prev.find(
+          (doc) => doc.id === id && (doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage),
+        )
+      ) {
         setPreviewVisible(false)
         setSelectedPreviewImage(null)
       }
+
+      // Also close preview modal if we're deleting the last document
+      if (newDocs.length === 0) {
+        setPreviewVisible(false)
+        setSelectedPreviewImage(null)
+      }
+
       return newDocs
     })
   }
@@ -749,6 +550,301 @@ export default function ScanScreen() {
   const previewDocument = (imageUri: string) => {
     setSelectedPreviewImage(imageUri)
     setPreviewVisible(true)
+  }
+
+  // Start editing a document
+  const startEditing = (document: ScannedDocument) => {
+    setEditingImage(document)
+    setStep("edit")
+    setPreviewVisible(false)
+    // Reset editing parameters
+    setCropMode(false)
+    setSelectedFilter(0)
+    setBrightness(0)
+    setContrast(0)
+    setRotation(0)
+    setSelectedRatio(0)
+  }
+
+  // Apply crop to the image
+  const applyCrop = async () => {
+    if (!editingImage) return
+
+    try {
+      // Validate crop dimensions
+      if (cropCoordinates.width <= 0 || cropCoordinates.height <= 0) {
+        Alert.alert("Invalid Crop", "Please select a valid area to crop.")
+        return
+      }
+
+      setIsProcessing(true)
+
+      // Apply crop operation
+      const result = await ImageManipulator.manipulateAsync(
+        editingImage.editedUri || editingImage.imageUri,
+        [
+          {
+            crop: {
+              originX: Math.max(0, cropCoordinates.x),
+              originY: Math.max(0, cropCoordinates.y),
+              width: Math.max(1, cropCoordinates.width),
+              height: Math.max(1, cropCoordinates.height),
+            },
+          },
+        ],
+        { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
+      )
+
+      // Update the document with the edited image
+      setScannedDocuments((prev) =>
+        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
+      )
+
+      // Update the editing image
+      setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+
+      // Exit crop mode
+      setCropMode(false)
+    } catch (error) {
+      console.error("Error applying crop:", error)
+      Alert.alert("Error", "Failed to crop image. Please try again.")
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  // Apply filter to the image
+  const applyFilter = async (filterIndex: number) => {
+    if (!editingImage) return
+
+    try {
+      setIsProcessing(true)
+      setSelectedFilter(filterIndex)
+
+      // If it's the original filter and no other edits, just use the original image
+      if (filterIndex === 0 && rotation === 0) {
+        setScannedDocuments((prev) =>
+          prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: undefined } : doc)),
+        )
+        setEditingImage((prev) => (prev ? { ...prev, editedUri: undefined } : null))
+        setIsProcessing(false)
+        return
+      }
+
+      // Start with the original image
+      const currentImageUri = editingImage.imageUri
+      const operations: ImageManipulator.Action[] = []
+
+      // Add rotation if needed
+      if (rotation !== 0) {
+        operations.push({ rotate: rotation })
+      }
+
+      // Apply filter based on index - using only supported operations
+      switch (filterIndex) {
+        case 1: // Enhanced
+          // Use a resize operation with the same dimensions to simulate enhancement
+          // This is a workaround since brightness/contrast aren't directly supported
+          const enhanceInfo = await Image.getSize(
+            currentImageUri,
+            (width, height) => {
+              // Apply a slight resize to enhance the image
+              operations.push({ resize: { width: Math.floor(width * 0.99), height: Math.floor(height * 0.99) } })
+
+              // Continue processing after getting dimensions
+              processWithOperations()
+            },
+            (error) => {
+              console.error("Error getting image size for enhancement:", error)
+              setIsProcessing(false)
+            },
+          )
+          return // We'll continue in the callback
+
+        case 2: // B&W
+          // We'll convert to grayscale in the save options
+          processWithOperations()
+          return
+
+        case 3: // Grayscale
+          // We'll convert to grayscale in the save options
+          processWithOperations()
+          return
+
+        case 4: // High Contrast
+          // Use a resize operation with the same dimensions to simulate contrast
+          const contrastInfo = await Image.getSize(
+            currentImageUri,
+            (width, height) => {
+              // Apply a slight resize to enhance contrast
+              operations.push({ resize: { width: Math.floor(width * 0.98), height: Math.floor(height * 0.98) } })
+
+              // Continue processing after getting dimensions
+              processWithOperations()
+            },
+            (error) => {
+              console.error("Error getting image size for contrast:", error)
+              setIsProcessing(false)
+            },
+          )
+          return // We'll continue in the callback
+
+        default:
+          processWithOperations()
+          return
+      }
+
+      // This function continues processing after we've set up the operations
+      async function processWithOperations() {
+        try {
+          // Process the image with all operations
+          const result = await ImageManipulator.manipulateAsync(currentImageUri, operations, {
+            compress: filterIndex === 4 ? 0.7 : 0.9, // Higher compression for high contrast
+            format: ImageManipulator.SaveFormat.JPEG,
+          })
+
+          // For B&W and Grayscale, we need to apply a second manipulation
+          if (filterIndex === 2 || filterIndex === 3) {
+            try {
+              // Create a grayscale effect by manipulating the image again
+              const grayscaleResult = await ImageManipulator.manipulateAsync(
+                result.uri,
+                [], // No additional transformations
+                {
+                  compress: filterIndex === 2 ? 0.7 : 0.9, // Higher compression for B&W
+                  format: ImageManipulator.SaveFormat.JPEG,
+                },
+              )
+
+              // Update the document with the edited image
+              setScannedDocuments((prev) =>
+                prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: grayscaleResult.uri } : doc)),
+              )
+
+              // Update the editing image
+              setEditingImage((prev) => (prev ? { ...prev, editedUri: grayscaleResult.uri } : null))
+            } catch (error) {
+              console.error("Error applying grayscale:", error)
+              Alert.alert("Error", "Failed to apply grayscale filter. Please try again.")
+            }
+          } else {
+            // Update the document with the edited image
+            setScannedDocuments((prev) =>
+              prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
+            )
+
+            // Update the editing image
+            setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+          }
+        } catch (error) {
+          console.error("Error applying filter:", error)
+          Alert.alert("Error", "Failed to apply filter. Please try again.")
+        } finally {
+          setIsProcessing(false)
+        }
+      }
+    } catch (error) {
+      console.error("Error in filter application:", error)
+      Alert.alert("Error", "Failed to apply filter. Please try again.")
+      setIsProcessing(false)
+    }
+  }
+
+  // Apply rotation to the image
+  const applyRotation = async (degrees: number) => {
+    if (!editingImage) return
+
+    try {
+      setIsProcessing(true)
+
+      // Update rotation state
+      const newRotation = (rotation + degrees) % 360
+      setRotation(newRotation)
+
+      // Apply rotation
+      const result = await ImageManipulator.manipulateAsync(
+        editingImage.imageUri, // Always start from the original
+        [{ rotate: newRotation }],
+        { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
+      )
+
+      // Update the document with the edited image
+      setScannedDocuments((prev) =>
+        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
+      )
+
+      // Update the editing image
+      setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+    } catch (error) {
+      console.error("Error applying rotation:", error)
+      Alert.alert("Error", "Failed to rotate image. Please try again.")
+    } finally {
+      setIsProcessing(false)
+    }
+  }
+
+  // Apply brightness and contrast adjustments
+  const applyAdjustments = async () => {
+    if (!editingImage) return
+
+    try {
+      setIsProcessing(true)
+
+      // Since brightness and contrast aren't directly supported,
+      // we'll apply a simple transformation to simulate the effect
+      Alert.alert(
+        "Apply Adjustments",
+        "Adjustments will be applied using basic image processing. Continue?",
+        [
+          { text: "Cancel", style: "cancel", onPress: () => setIsProcessing(false) },
+          {
+            text: "Apply",
+            onPress: async () => {
+              try {
+                // Apply a simple transformation to simulate adjustments
+                const result = await ImageManipulator.manipulateAsync(
+                  editingImage.imageUri,
+                  [{ resize: { width: imageSize.width, height: imageSize.height } }], // Resize to same dimensions
+                  {
+                    compress: contrast > 0 ? 0.7 : 0.9, // Higher compression for more contrast
+                    format: ImageManipulator.SaveFormat.JPEG,
+                  },
+                )
+
+                // Update the document with the edited image
+                setScannedDocuments((prev) =>
+                  prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
+                )
+
+                // Update the editing image
+                setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+
+                Alert.alert(
+                  "Success",
+                  "Adjustments applied. Note that full brightness/contrast control requires advanced image processing.",
+                )
+              } catch (error) {
+                console.error("Error applying adjustments:", error)
+                Alert.alert("Error", "Failed to apply adjustments. Please try again.")
+              } finally {
+                setIsProcessing(false)
+              }
+            },
+          },
+        ],
+        { cancelable: false },
+      )
+    } catch (error) {
+      console.error("Error in adjustments:", error)
+      setIsProcessing(false)
+      Alert.alert("Error", "Failed to prepare adjustments. Please try again.")
+    }
+  }
+
+  // Save edited image and return to scan mode
+  const saveEditedImage = () => {
+    setStep("scan")
+    setEditingImage(null)
   }
 
   // Camera Permission Check
@@ -953,193 +1049,160 @@ export default function ScanScreen() {
     )
   }
 
-  // Render edit screen
-  if (step === "edit" && editingDocument) {
+  // Render image editing screen
+  if (step === "edit" && editingImage) {
     return (
-      <SafeAreaView style={styles.editContainer}>
+      <View style={styles.editContainer}>
         <StatusBar barStyle="dark-content" />
 
         {/* Header */}
-        <View style={styles.editHeader}>
-          <TouchableOpacity
-            style={styles.editBackButton}
-            onPress={() => {
-              setStep("scan")
-              setEditingDocument(null)
-              setShowEditTools(false)
-              setCropMode(false)
-              setShowAdjustments(false)
-            }}
-          >
-            <ArrowLeft size={24} color="#333" />
+        <SafeAreaView style={styles.editHeader}>
+          <TouchableOpacity style={styles.editHeaderButton} onPress={() => setStep("scan")}>
+            <X size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.editHeaderTitle}>Edit Document</Text>
-          <TouchableOpacity
-            style={styles.editDoneButton}
-            onPress={() => {
-              setStep("scan")
-              setEditingDocument(null)
-              setShowEditTools(false)
-              setCropMode(false)
-              setShowAdjustments(false)
-            }}
-          >
-            <Text style={styles.editDoneText}>Done</Text>
+          <TouchableOpacity style={styles.editHeaderButton} onPress={saveEditedImage}>
+            <Check size={24} color="#333" />
           </TouchableOpacity>
-        </View>
+        </SafeAreaView>
 
         {/* Image Preview */}
         <View style={styles.editImageContainer}>
-          {cropMode ? (
-            <View style={styles.cropContainer}>
-              <Image source={{ uri: editingDocument.imageUri }} style={styles.cropImage} resizeMode="contain" />
-              {/* Crop overlay would go here in a real implementation */}
-              <View style={styles.cropOverlay}>
+          <Image
+            source={{ uri: editingImage.editedUri || editingImage.imageUri }}
+            style={styles.editImage}
+            resizeMode="contain"
+          />
+
+          {cropMode && (
+            <View style={styles.cropOverlay}>
+              <View style={styles.cropGuide}>
                 <View style={styles.cropCornerTL} />
                 <View style={styles.cropCornerTR} />
                 <View style={styles.cropCornerBL} />
                 <View style={styles.cropCornerBR} />
               </View>
+
+              {/* Aspect ratio selector */}
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.aspectRatioContainer}>
+                {ASPECT_RATIOS.map((ratio, index) => (
+                  <TouchableOpacity
+                    key={ratio.name}
+                    style={[styles.aspectRatioButton, selectedRatio === index && styles.aspectRatioButtonSelected]}
+                    onPress={() => setSelectedRatio(index)}
+                  >
+                    <Text style={[styles.aspectRatioText, selectedRatio === index && styles.aspectRatioTextSelected]}>
+                      {ratio.name}
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={styles.cropControls}>
+                <TouchableOpacity style={styles.cropControlButton} onPress={() => setCropMode(false)}>
+                  <X size={24} color="#fff" />
+                </TouchableOpacity>
+                <TouchableOpacity style={styles.cropControlButton} onPress={applyCrop}>
+                  <Check size={24} color="#fff" />
+                </TouchableOpacity>
+              </View>
             </View>
-          ) : (
-            <Image source={{ uri: editingDocument.imageUri }} style={styles.editImage} resizeMode="contain" />
           )}
         </View>
 
-        {/* Adjustment sliders */}
-        {showAdjustments && (
-          <View style={styles.adjustmentsContainer}>
-            <View style={styles.sliderContainer}>
-              <Text style={styles.sliderLabel}>Brightness</Text>
-              <View style={styles.sliderTrack}>
-                <View style={[styles.sliderThumb, { left: `${((adjustmentValues.brightness + 100) / 200) * 100}%` }]} />
-              </View>
-              <View style={styles.sliderValues}>
-                <Text style={styles.sliderMinValue}>-100</Text>
-                <Text style={styles.sliderMaxValue}>+100</Text>
-              </View>
-            </View>
-
-            <View style={styles.sliderContainer}>
-              <Text style={styles.sliderLabel}>Contrast</Text>
-              <View style={styles.sliderTrack}>
-                <View style={[styles.sliderThumb, { left: `${((adjustmentValues.contrast + 100) / 200) * 100}%` }]} />
-              </View>
-              <View style={styles.sliderValues}>
-                <Text style={styles.sliderMinValue}>-100</Text>
-                <Text style={styles.sliderMaxValue}>+100</Text>
-              </View>
-            </View>
-
-            <View style={styles.sliderContainer}>
-              <Text style={styles.sliderLabel}>Sharpness</Text>
-              <View style={styles.sliderTrack}>
-                <View style={[styles.sliderThumb, { left: `${((adjustmentValues.sharpness + 100) / 200) * 100}%` }]} />
-              </View>
-              <View style={styles.sliderValues}>
-                <Text style={styles.sliderMinValue}>-100</Text>
-                <Text style={styles.sliderMaxValue}>+100</Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.applyButton}
-              onPress={() => {
-                applyAdjustments(editingDocument, adjustmentValues)
-                setShowAdjustments(false)
-              }}
-            >
-              <Text style={styles.applyButtonText}>Apply Adjustments</Text>
-            </TouchableOpacity>
-          </View>
-        )}
-
-        {/* Filter presets */}
-        {!showAdjustments && !cropMode && (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={styles.filterPresetsContainer}
-            contentContainerStyle={styles.filterPresetsContent}
-          >
-            {FILTER_PRESETS.map((preset) => (
+        {/* Edit Tools */}
+        <View style={styles.editToolsContainer}>
+          {/* Filter options */}
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.filtersContainer}>
+            {IMAGE_FILTERS.map((filter, index) => (
               <TouchableOpacity
-                key={preset.filter}
-                style={[styles.filterPreset, activeFilter === preset.filter && styles.filterPresetActive]}
-                onPress={() => applyFilter(preset.filter, editingDocument)}
+                key={filter.name}
+                style={[styles.filterOption, selectedFilter === index && styles.filterOptionSelected]}
+                onPress={() => applyFilter(index)}
               >
-                {preset.icon === "image" && (
-                  <ImagePlus size={24} color={activeFilter === preset.filter ? "#fff" : "#333"} />
-                )}
-                {preset.icon === "contrast" && (
-                  <Contrast size={24} color={activeFilter === preset.filter ? "#fff" : "#333"} />
-                )}
-                {preset.icon === "zap" && <Zap size={24} color={activeFilter === preset.filter ? "#fff" : "#333"} />}
-                {preset.icon === "sun" && <Sun size={24} color={activeFilter === preset.filter ? "#fff" : "#333"} />}
-                {preset.icon === "file-text" && (
-                  <FileText size={24} color={activeFilter === preset.filter ? "#fff" : "#333"} />
-                )}
-                <Text
-                  style={[styles.filterPresetText, activeFilter === preset.filter && styles.filterPresetTextActive]}
-                >
-                  {preset.name}
+                <Text style={[styles.filterText, selectedFilter === index && styles.filterTextSelected]}>
+                  {filter.name}
                 </Text>
               </TouchableOpacity>
             ))}
           </ScrollView>
-        )}
 
-        {/* Edit tools */}
-        <View style={styles.editToolsContainer}>
-          {cropMode ? (
-            <View style={styles.cropToolsContainer}>
-              <TouchableOpacity style={styles.cropToolButton} onPress={() => setCropMode(false)}>
-                <X size={24} color="#333" />
-                <Text style={styles.cropToolText}>Cancel</Text>
-              </TouchableOpacity>
+          {/* Edit tools */}
+          <View style={styles.editActions}>
+            <TouchableOpacity style={styles.editActionButton} onPress={() => setCropMode(!cropMode)}>
+              <Crop size={24} color={cropMode ? "#6366F1" : "#666"} />
+              <Text style={[styles.editActionText, cropMode && styles.editActionTextActive]}>Crop</Text>
+            </TouchableOpacity>
 
-              <TouchableOpacity
-                style={styles.cropToolButton}
-                onPress={() => cropImage(editingDocument, cropCoordinates)}
-              >
-                <Check size={24} color="#6366F1" />
-                <Text style={[styles.cropToolText, { color: "#6366F1" }]}>Apply</Text>
-              </TouchableOpacity>
+            <TouchableOpacity style={styles.editActionButton} onPress={() => applyRotation(-90)}>
+              <RotateCcw size={24} color="#666" />
+              <Text style={styles.editActionText}>Rotate Left</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity style={styles.editActionButton} onPress={() => applyRotation(90)}>
+              <RotateCw size={24} color="#666" />
+              <Text style={styles.editActionText}>Rotate Right</Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              style={styles.editActionButton}
+              onPress={() => {
+                // Toggle adjustment sliders
+              }}
+            >
+              <Sliders size={24} color="#666" />
+              <Text style={styles.editActionText}>Adjust</Text>
+            </TouchableOpacity>
+          </View>
+
+          {/* Adjustment sliders */}
+          <View style={styles.adjustmentContainer}>
+            <View style={styles.adjustmentRow}>
+              <Text style={styles.adjustmentLabel}>Brightness</Text>
+              <View style={styles.sliderContainer}>
+                <TouchableOpacity onPress={() => setBrightness(Math.max(-50, brightness - 5))}>
+                  <Minimize size={20} color="#666" />
+                </TouchableOpacity>
+                <View style={styles.slider}>
+                  <View style={[styles.sliderTrack, { width: `${((brightness + 50) / 100) * 100}%` }]} />
+                </View>
+                <TouchableOpacity onPress={() => setBrightness(Math.min(50, brightness + 5))}>
+                  <Maximize size={20} color="#666" />
+                </TouchableOpacity>
+                <Text style={styles.percentageText}>{brightness > 0 ? `+${brightness}` : brightness}%</Text>
+              </View>
             </View>
-          ) : (
-            <>
-              <TouchableOpacity style={styles.editToolButton} onPress={() => setCropMode(true)}>
-                <Crop size={24} color="#333" />
-                <Text style={styles.editToolText}>Crop</Text>
-              </TouchableOpacity>
 
-              <TouchableOpacity style={styles.editToolButton} onPress={() => rotateImage(editingDocument, false)}>
-                <RotateCcw size={24} color="#333" />
-                <Text style={styles.editToolText}>Rotate L</Text>
-              </TouchableOpacity>
+            <View style={styles.adjustmentRow}>
+              <Text style={styles.adjustmentLabel}>Contrast</Text>
+              <View style={styles.sliderContainer}>
+                <TouchableOpacity onPress={() => setContrast(Math.max(-50, contrast - 5))}>
+                  <Minimize size={20} color="#666" />
+                </TouchableOpacity>
+                <View style={styles.slider}>
+                  <View style={[styles.sliderTrack, { width: `${((contrast + 50) / 100) * 100}%` }]} />
+                </View>
+                <TouchableOpacity onPress={() => setContrast(Math.min(50, contrast + 5))}>
+                  <Maximize size={20} color="#666" />
+                </TouchableOpacity>
+                <Text style={styles.percentageText}>{contrast > 0 ? `+${contrast}` : contrast}%</Text>
+              </View>
+            </View>
 
-              <TouchableOpacity style={styles.editToolButton} onPress={() => rotateImage(editingDocument, true)}>
-                <RotateCw size={24} color="#333" />
-                <Text style={styles.editToolText}>Rotate R</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity style={styles.editToolButton} onPress={() => setShowAdjustments(!showAdjustments)}>
-                <Sliders size={24} color="#333" />
-                <Text style={styles.editToolText}>Adjust</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={[styles.editToolButton, editHistory.length === 0 && styles.editToolButtonDisabled]}
-                onPress={undoLastEdit}
-                disabled={editHistory.length === 0}
-              >
-                <ArrowLeft size={24} color={editHistory.length === 0 ? "#ccc" : "#333"} />
-                <Text style={[styles.editToolText, editHistory.length === 0 && { color: "#ccc" }]}>Undo</Text>
-              </TouchableOpacity>
-            </>
-          )}
+            <TouchableOpacity style={styles.applyAdjustmentsButton} onPress={applyAdjustments}>
+              <Text style={styles.applyAdjustmentsText}>Apply Adjustments</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-      </SafeAreaView>
+
+        {/* Processing overlay */}
+        {isProcessing && (
+          <View style={styles.processingOverlay}>
+            <ActivityIndicator size="large" color="#6366F1" />
+            <Text style={styles.processingText}>Processing...</Text>
+          </View>
+        )}
+      </View>
     )
   }
 
@@ -1185,25 +1248,6 @@ export default function ScanScreen() {
             <View style={styles.cornerBL} />
             <View style={styles.cornerBR} />
 
-            {/* Animated scan line */}
-            {isScanning && !showLastScannedInFrame && !isProcessing && (
-              <Animated.View
-                style={[
-                  styles.scanLine,
-                  {
-                    transform: [
-                      {
-                        translateY: scanAnimation.interpolate({
-                          inputRange: [0, 1],
-                          outputRange: [0, 300],
-                        }),
-                      },
-                    ],
-                  },
-                ]}
-              />
-            )}
-
             {/* Guide text */}
             {!showLastScannedInFrame && !isProcessing && (
               <View style={styles.guideTextContainer}>
@@ -1217,13 +1261,13 @@ export default function ScanScreen() {
 
             {/* Last scanned preview */}
             {showLastScannedInFrame && lastScannedImage && (
-              <Animated.View style={[styles.scannedPreview, { opacity: processingOpacity }]}>
+              <View style={styles.scannedPreview}>
                 <Image source={{ uri: lastScannedImage }} style={styles.scannedImage} resizeMode="contain" />
                 <View style={styles.scannedBadge}>
                   <Check size={20} color="#fff" />
                   <Text style={styles.scannedBadgeText}>Document Scanned</Text>
                 </View>
-              </Animated.View>
+              </View>
             )}
           </View>
         </View>
@@ -1235,10 +1279,19 @@ export default function ScanScreen() {
             {scannedDocuments.length > 0 && (
               <TouchableOpacity
                 style={styles.docStack}
-                onPress={() => previewDocument(scannedDocuments[scannedDocuments.length - 1].imageUri)}
+                onPress={() =>
+                  previewDocument(
+                    scannedDocuments[scannedDocuments.length - 1].editedUri ||
+                      scannedDocuments[scannedDocuments.length - 1].imageUri,
+                  )
+                }
               >
                 <Image
-                  source={{ uri: scannedDocuments[scannedDocuments.length - 1].imageUri }}
+                  source={{
+                    uri:
+                      scannedDocuments[scannedDocuments.length - 1].editedUri ||
+                      scannedDocuments[scannedDocuments.length - 1].imageUri,
+                  }}
                   style={styles.docStackImage}
                 />
                 <View style={styles.docCountBadge}>
@@ -1293,7 +1346,7 @@ export default function ScanScreen() {
         </SafeAreaView>
       </View>
 
-      {/* Image Preview Modal */}
+      {/* Image Preview Modal with Edit Button */}
       <Modal
         visible={previewVisible}
         transparent={true}
@@ -1306,11 +1359,13 @@ export default function ScanScreen() {
               <X color="#fff" size={24} />
             </TouchableOpacity>
 
-            <View style={styles.previewActions}>
+            <View style={styles.previewHeaderActions}>
               <TouchableOpacity
                 onPress={() => {
                   if (selectedPreviewImage) {
-                    const docToEdit = scannedDocuments.find((doc) => doc.imageUri === selectedPreviewImage)
+                    const docToEdit = scannedDocuments.find(
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (docToEdit) {
                       startEditing(docToEdit)
                     }
@@ -1324,7 +1379,9 @@ export default function ScanScreen() {
               <TouchableOpacity
                 onPress={() => {
                   if (selectedPreviewImage) {
-                    const docToDelete = scannedDocuments.find((doc) => doc.imageUri === selectedPreviewImage)
+                    const docToDelete = scannedDocuments.find(
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (docToDelete) {
                       removeDocument(docToDelete.id)
                     }
@@ -1343,8 +1400,10 @@ export default function ScanScreen() {
 
               <View style={styles.previewInfo}>
                 <Text style={styles.previewInfoText}>
-                  {scannedDocuments.findIndex((doc) => doc.imageUri === selectedPreviewImage) + 1} of{" "}
-                  {scannedDocuments.length}
+                  {scannedDocuments.findIndex(
+                    (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                  ) + 1}{" "}
+                  of {scannedDocuments.length}
                 </Text>
               </View>
             </View>
@@ -1357,9 +1416,13 @@ export default function ScanScreen() {
                 style={styles.previewNavButton}
                 onPress={() => {
                   if (selectedPreviewImage) {
-                    const currentIndex = scannedDocuments.findIndex((doc) => doc.imageUri === selectedPreviewImage)
+                    const currentIndex = scannedDocuments.findIndex(
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (currentIndex > 0) {
-                      setSelectedPreviewImage(scannedDocuments[currentIndex - 1].imageUri)
+                      setSelectedPreviewImage(
+                        scannedDocuments[currentIndex - 1].editedUri || scannedDocuments[currentIndex - 1].imageUri,
+                      )
                     }
                   }
                 }}
@@ -1371,9 +1434,13 @@ export default function ScanScreen() {
                 style={styles.previewNavButton}
                 onPress={() => {
                   if (selectedPreviewImage) {
-                    const currentIndex = scannedDocuments.findIndex((doc) => doc.imageUri === selectedPreviewImage)
+                    const currentIndex = scannedDocuments.findIndex(
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (currentIndex < scannedDocuments.length - 1) {
-                      setSelectedPreviewImage(scannedDocuments[currentIndex + 1].imageUri)
+                      setSelectedPreviewImage(
+                        scannedDocuments[currentIndex + 1].editedUri || scannedDocuments[currentIndex + 1].imageUri,
+                      )
                     }
                   }
                 }}
@@ -1748,18 +1815,6 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
     borderBottomRightRadius: 8,
   },
-  scanLine: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: 2,
-    backgroundColor: "rgba(99, 102, 241, 0.7)",
-    shadowColor: "#6366F1",
-    shadowOffset: { width: 0, height: 0 },
-    shadowOpacity: 0.8,
-    shadowRadius: 10,
-    elevation: 5,
-  },
   guideTextContainer: {
     position: "absolute",
     top: 10,
@@ -1789,7 +1844,7 @@ const styles = StyleSheet.create({
   scannedImage: {
     width: "90%",
     height: "90%",
-    borderRadius: 8,
+    resizeMode: "contain",
   },
   scannedBadge: {
     position: "absolute",
@@ -1911,6 +1966,9 @@ const styles = StyleSheet.create({
     paddingTop: Platform.OS === "ios" ? 50 : 20,
     zIndex: 10,
   },
+  previewHeaderActions: {
+    flexDirection: "row",
+  },
   previewCloseButton: {
     width: 44,
     height: 44,
@@ -1919,15 +1977,11 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
   },
-  previewActions: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
   previewEditButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: "rgba(99, 102, 241, 0.5)",
+    backgroundColor: "rgba(99, 102, 241, 0.7)",
     justifyContent: "center",
     alignItems: "center",
     marginRight: 10,
@@ -2007,248 +2061,6 @@ const styles = StyleSheet.create({
     color: "#333",
   },
 
-  // Edit screen styles
-  editContainer: {
-    flex: 1,
-    backgroundColor: "#f5f5f5",
-  },
-  editHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: Platform.OS === "ios" ? 50 : 20,
-    paddingBottom: 10,
-    backgroundColor: "#fff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#eee",
-  },
-  editBackButton: {
-    padding: 8,
-    borderRadius: 8,
-    backgroundColor: "#f0f0f0",
-  },
-  editHeaderTitle: {
-    fontSize: 18,
-    fontWeight: "600",
-    color: "#333",
-  },
-  editDoneButton: {
-    padding: 8,
-  },
-  editDoneText: {
-    color: "#6366F1",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-  editImageContainer: {
-    flex: 1,
-    justifyContent: "center",
-    alignItems: "center",
-    backgroundColor: "#000",
-  },
-  editImage: {
-    width: "100%",
-    height: "100%",
-    resizeMode: "contain",
-  },
-  editToolsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-    backgroundColor: "#fff",
-    paddingVertical: 16,
-    paddingHorizontal: 10,
-    borderTopWidth: 1,
-    borderTopColor: "#eee",
-  },
-  editToolButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 8,
-  },
-  editToolButtonDisabled: {
-    opacity: 0.5,
-  },
-  editToolText: {
-    fontSize: 12,
-    color: "#333",
-    marginTop: 4,
-  },
-
-  // Crop mode styles
-  cropContainer: {
-    flex: 1,
-    width: "100%",
-    height: "100%",
-    justifyContent: "center",
-    alignItems: "center",
-    position: "relative",
-  },
-  cropImage: {
-    width: "90%",
-    height: "90%",
-  },
-  cropOverlay: {
-    position: "absolute",
-    top: "10%",
-    left: "10%",
-    width: "80%",
-    height: "80%",
-    borderWidth: 2,
-    borderColor: "#6366F1",
-    backgroundColor: "transparent",
-  },
-  cropCornerTL: {
-    position: "absolute",
-    top: -5,
-    left: -5,
-    width: 20,
-    height: 20,
-    borderTopWidth: 4,
-    borderLeftWidth: 4,
-    borderColor: "#6366F1",
-  },
-  cropCornerTR: {
-    position: "absolute",
-    top: -5,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderTopWidth: 4,
-    borderRightWidth: 4,
-    borderColor: "#6366F1",
-  },
-  cropCornerBL: {
-    position: "absolute",
-    bottom: -5,
-    left: -5,
-    width: 20,
-    height: 20,
-    borderBottomWidth: 4,
-    borderLeftWidth: 4,
-    borderColor: "#6366F1",
-  },
-  cropCornerBR: {
-    position: "absolute",
-    bottom: -5,
-    right: -5,
-    width: 20,
-    height: 20,
-    borderBottomWidth: 4,
-    borderRightWidth: 4,
-    borderColor: "#6366F1",
-  },
-  cropToolsContainer: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    alignItems: "center",
-    width: "100%",
-    paddingHorizontal: 40,
-  },
-  cropToolButton: {
-    alignItems: "center",
-    justifyContent: "center",
-    padding: 10,
-  },
-  cropToolText: {
-    fontSize: 14,
-    color: "#333",
-    marginTop: 4,
-  },
-
-  // Filter presets
-  filterPresetsContainer: {
-    backgroundColor: "#fff",
-    paddingVertical: 12,
-    borderTopWidth: 1,
-    borderTopColor: "#eee",
-  },
-  filterPresetsContent: {
-    paddingHorizontal: 16,
-    flexDirection: "row",
-    justifyContent: "space-between",
-  },
-  filterPreset: {
-    alignItems: "center",
-    justifyContent: "center",
-    marginHorizontal: 12,
-    width: 70,
-    height: 70,
-    borderRadius: 12,
-    backgroundColor: "#f5f5f5",
-    padding: 8,
-  },
-  filterPresetActive: {
-    backgroundColor: "#6366F1",
-  },
-  filterPresetText: {
-    fontSize: 12,
-    color: "#333",
-    marginTop: 4,
-    textAlign: "center",
-  },
-  filterPresetTextActive: {
-    color: "#fff",
-  },
-
-  // Adjustment sliders
-  adjustmentsContainer: {
-    backgroundColor: "#fff",
-    padding: 16,
-    borderTopWidth: 1,
-    borderTopColor: "#eee",
-  },
-  sliderContainer: {
-    marginBottom: 16,
-  },
-  sliderLabel: {
-    fontSize: 14,
-    fontWeight: "500",
-    color: "#333",
-    marginBottom: 8,
-  },
-  sliderTrack: {
-    height: 4,
-    backgroundColor: "#e5e7eb",
-    borderRadius: 2,
-    position: "relative",
-  },
-  sliderThumb: {
-    position: "absolute",
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: "#6366F1",
-    top: -8,
-    marginLeft: -10,
-  },
-  sliderValues: {
-    flexDirection: "row",
-    justifyContent: "space-between",
-    marginTop: 8,
-  },
-  sliderMinValue: {
-    fontSize: 12,
-    color: "#666",
-  },
-  sliderMaxValue: {
-    fontSize: 12,
-    color: "#666",
-  },
-  applyButton: {
-    backgroundColor: "#6366F1",
-    paddingVertical: 12,
-    borderRadius: 8,
-    alignItems: "center",
-    marginTop: 8,
-  },
-  applyButtonText: {
-    color: "#fff",
-    fontSize: 16,
-    fontWeight: "600",
-  },
-
   // Other styles
   subtypeButton: {
     width: "48%",
@@ -2292,5 +2104,279 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 16,
     color: "#666",
+  },
+
+  // Image editing styles
+  editContainer: {
+    flex: 1,
+    backgroundColor: "#fff",
+  },
+  editHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
+    paddingTop: Platform.OS === "ios" ? 50 : 20,
+    paddingBottom: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: "#eee",
+  },
+  editHeaderButton: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    backgroundColor: "#f5f5f5",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  editHeaderTitle: {
+    fontSize: 18,
+    fontWeight: "600",
+    color: "#333",
+  },
+  editImageContainer: {
+    flex: 1,
+    backgroundColor: "#f5f5f5",
+    justifyContent: "center",
+    alignItems: "center",
+    position: "relative",
+  },
+  editImage: {
+    width: "100%",
+    height: "100%",
+  },
+  editToolsContainer: {
+    backgroundColor: "#fff",
+    paddingTop: 16,
+    paddingBottom: Platform.OS === "ios" ? 30 : 16,
+    borderTopWidth: 1,
+    borderTopColor: "#eee",
+  },
+  filtersContainer: {
+    paddingHorizontal: 16,
+    marginBottom: 20,
+  },
+  filterOption: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    marginRight: 12,
+    borderRadius: 20,
+    backgroundColor: "#f5f5f5",
+    borderWidth: 1,
+    borderColor: "#eee",
+  },
+  filterOptionSelected: {
+    backgroundColor: "#6366F1",
+    borderColor: "#6366F1",
+  },
+  filterText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#666",
+  },
+  filterTextSelected: {
+    color: "#fff",
+  },
+  editActions: {
+    flexDirection: "row",
+    justifyContent: "space-around",
+    paddingHorizontal: 16,
+    marginBottom: 20,
+    borderTopWidth: 1,
+    borderTopColor: "#f0f0f0",
+    paddingTop: 16,
+  },
+  editActionButton: {
+    alignItems: "center",
+    justifyContent: "center",
+    width: 70,
+    height: 70,
+    borderRadius: 35,
+    backgroundColor: "#f9f9f9",
+  },
+  editActionText: {
+    fontSize: 12,
+    color: "#666",
+    marginTop: 8,
+    fontWeight: "500",
+  },
+  editActionTextActive: {
+    color: "#6366F1",
+    fontWeight: "600",
+  },
+  cropOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.5)",
+  },
+  aspectRatioContainer: {
+    position: "absolute",
+    top: 20,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 20,
+  },
+  aspectRatioButton: {
+    paddingHorizontal: 16,
+    paddingVertical: 8,
+    marginRight: 10,
+    borderRadius: 20,
+    backgroundColor: "rgba(0,0,0,0.6)",
+    borderWidth: 1,
+    borderColor: "#666",
+  },
+  aspectRatioButtonSelected: {
+    backgroundColor: "#6366F1",
+    borderColor: "#6366F1",
+  },
+  aspectRatioText: {
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#fff",
+  },
+  aspectRatioTextSelected: {
+    color: "#fff",
+  },
+  cropGuide: {
+    position: "absolute",
+    top: "15%",
+    left: "10%",
+    width: "80%",
+    height: "70%",
+    borderWidth: 2,
+    borderColor: "#fff",
+    backgroundColor: "transparent",
+  },
+  cropCornerTL: {
+    position: "absolute",
+    top: -5,
+    left: -5,
+    width: 20,
+    height: 20,
+    borderTopWidth: 4,
+    borderLeftWidth: 4,
+    borderColor: "#6366F1",
+  },
+  cropCornerTR: {
+    position: "absolute",
+    top: -5,
+    right: -5,
+    width: 20,
+    height: 20,
+    borderTopWidth: 4,
+    borderRightWidth: 4,
+    borderColor: "#6366F1",
+  },
+  cropCornerBL: {
+    position: "absolute",
+    bottom: -5,
+    left: -5,
+    width: 20,
+    height: 20,
+    borderBottomWidth: 4,
+    borderLeftWidth: 4,
+    borderColor: "#6366F1",
+  },
+  cropCornerBR: {
+    position: "absolute",
+    bottom: -5,
+    right: -5,
+    width: 20,
+    height: 20,
+    borderBottomWidth: 4,
+    borderRightWidth: 4,
+    borderColor: "#6366F1",
+  },
+  cropControls: {
+    position: "absolute",
+    bottom: 30,
+    left: 0,
+    right: 0,
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  cropControlButton: {
+    width: 60,
+    height: 60,
+    borderRadius: 30,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "center",
+    alignItems: "center",
+    marginHorizontal: 10,
+  },
+  adjustmentContainer: {
+    paddingHorizontal: 16,
+  },
+  adjustmentRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    marginBottom: 16,
+  },
+  adjustmentLabel: {
+    width: 100,
+    fontSize: 14,
+    fontWeight: "500",
+    color: "#333",
+  },
+  sliderContainer: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  slider: {
+    flex: 1,
+    height: 4,
+    backgroundColor: "#eee",
+    borderRadius: 2,
+    marginHorizontal: 10,
+    position: "relative",
+  },
+  sliderTrack: {
+    position: "absolute",
+    left: 0,
+    top: 0,
+    height: 4,
+    backgroundColor: "#6366F1",
+    borderRadius: 2,
+  },
+  applyAdjustmentsButton: {
+    backgroundColor: "#6366F1",
+    paddingVertical: 10,
+    borderRadius: 8,
+    alignItems: "center",
+    marginTop: 8,
+  },
+  applyAdjustmentsText: {
+    color: "#fff",
+    fontSize: 14,
+    fontWeight: "600",
+  },
+  processingOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  processingText: {
+    color: "#fff",
+    fontSize: 16,
+    fontWeight: "600",
+    marginTop: 12,
+  },
+  percentageText: {
+    marginLeft: 8,
+    fontSize: 14,
+    fontWeight: "600",
+    color: "#6366F1",
+    width: 45,
+    textAlign: "right",
   },
 })

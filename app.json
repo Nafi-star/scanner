@@ -4,7 +4,7 @@
     "slug": "document-scanner",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/Vector.png",
+    "icon": "./assets/images/scanner.png",
     "scheme": "myapp",
     "userInterfaceStyle": "automatic",
     "splash": {

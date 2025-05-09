@@ -45,7 +45,7 @@ export default function SplashScreen() {
         ]}
       >
         <Image
-          source={require('@/assets/images/Vector.png')}
+          source={require('@/assets/images/scanner.png')}
           style={styles.logo}
         />
         <Text style={styles.appName}>Document Scanner</Text>
@@ -65,9 +65,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   logo: {
-    // width: 150,
-    // height: 150,
-    // borderRadius: 20,
+    width: 150,
+    height: 150,
+    borderRadius: 20,
   },
   appName: {
     marginTop: 20,
