@@ -129,6 +129,8 @@ export default function ScanScreen() {
   const [editingTool, setEditingTool] = useState<"crop" | "adjust" | "filter" | null>(null)
   const [imageScale, setImageScale] = useState(1)
   const [imageOffset, setImageOffset] = useState({ x: 0, y: 0 })
+  // Add a new state to track the current image being edited
+  const [currentEditUri, setCurrentEditUri] = useState<string | null>(null)
 
   const cameraRef = useRef<any>(null)
   const imageEditorRef = useRef<any>(null)
@@ -243,7 +245,9 @@ export default function ScanScreen() {
     if (editingImage) {
       const getImageSize = async () => {
         try {
-          const uri = editingImage.editedUri || editingImage.imageUri
+          // Use the current edit URI if available, otherwise use the edited URI or original
+          const uri = currentEditUri || editingImage.editedUri || editingImage.imageUri
+
           Image.getSize(
             uri,
             (width, height) => {
@@ -285,7 +289,7 @@ export default function ScanScreen() {
 
       getImageSize()
     }
-  }, [editingImage])
+  }, [editingImage, currentEditUri])
 
   const resetScan = () => {
     setStep("company")
@@ -309,6 +313,7 @@ export default function ScanScreen() {
     setRotation(0)
     setEditingTool(null)
     setActiveCorner(null)
+    setCurrentEditUri(null)
   }
 
   // Handle company selection
@@ -599,6 +604,8 @@ export default function ScanScreen() {
     setContrast(0)
     setRotation(0)
     setEditingTool(null)
+    // Reset the current edit URI
+    setCurrentEditUri(document.editedUri || null)
   }
 
   // Apply crop to the image
@@ -623,9 +630,12 @@ export default function ScanScreen() {
         height: Math.round(Math.max(1, cropCoordinates.height * scaleFactor)),
       }
 
+      // Use the current edit URI if available, otherwise use the edited URI or original
+      const sourceUri = currentEditUri || editingImage.editedUri || editingImage.imageUri
+
       // Apply crop operation
       const result = await ImageManipulator.manipulateAsync(
-        editingImage.editedUri || editingImage.imageUri,
+        sourceUri,
         [
           {
             crop: imageCrop,
@@ -634,13 +644,8 @@ export default function ScanScreen() {
         { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
       )
 
-      // Update the document with the edited image
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
-      )
-
-      // Update the editing image
-      setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+      // Update the current edit URI to use the newly cropped image
+      setCurrentEditUri(result.uri)
 
       // Exit crop mode but stay in edit mode
       setCropMode(false)
@@ -663,16 +668,13 @@ export default function ScanScreen() {
 
       // If it's the original filter and no other edits, just use the original image
       if (filterIndex === 0 && rotation === 0 && brightness === 0 && contrast === 0) {
-        setScannedDocuments((prev) =>
-          prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: undefined } : doc)),
-        )
-        setEditingImage((prev) => (prev ? { ...prev, editedUri: undefined } : null))
+        setCurrentEditUri(editingImage.editedUri || null)
         setIsProcessing(false)
         return
       }
 
-      // Start with the original image
-      const currentImageUri = editingImage.imageUri
+      // Use the current edit URI if available, otherwise use the edited URI or original
+      const sourceUri = currentEditUri || editingImage.editedUri || editingImage.imageUri
       const operations: ImageManipulator.Action[] = []
 
       // Add rotation if needed
@@ -686,7 +688,7 @@ export default function ScanScreen() {
           // Use a resize operation with the same dimensions to simulate enhancement
           // This is a workaround since brightness/contrast aren't directly supported
           const enhanceInfo = await Image.getSize(
-            currentImageUri,
+            sourceUri,
             (width, height) => {
               // Apply a slight resize to enhance the image
               operations.push({ resize: { width: Math.floor(width * 0.99), height: Math.floor(height * 0.99) } })
@@ -714,7 +716,7 @@ export default function ScanScreen() {
         case 4: // High Contrast
           // Use a resize operation with the same dimensions to simulate contrast
           const contrastInfo = await Image.getSize(
-            currentImageUri,
+            sourceUri,
             (width, height) => {
               // Apply a slight resize to enhance contrast
               operations.push({ resize: { width: Math.floor(width * 0.98), height: Math.floor(height * 0.98) } })
@@ -738,7 +740,7 @@ export default function ScanScreen() {
       async function processWithOperations() {
         try {
           // Process the image with all operations
-          const result = await ImageManipulator.manipulateAsync(currentImageUri, operations, {
+          const result = await ImageManipulator.manipulateAsync(sourceUri, operations, {
             compress: filterIndex === 4 ? 0.7 : 0.9, // Higher compression for high contrast
             format: ImageManipulator.SaveFormat.JPEG,
           })
@@ -756,25 +758,15 @@ export default function ScanScreen() {
                 },
               )
 
-              // Update the document with the edited image
-              setScannedDocuments((prev) =>
-                prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: grayscaleResult.uri } : doc)),
-              )
-
-              // Update the editing image
-              setEditingImage((prev) => (prev ? { ...prev, editedUri: grayscaleResult.uri } : null))
+              // Update the current edit URI
+              setCurrentEditUri(grayscaleResult.uri)
             } catch (error) {
               console.error("Error applying grayscale:", error)
               Alert.alert("Error", "Failed to apply grayscale filter. Please try again.")
             }
           } else {
-            // Update the document with the edited image
-            setScannedDocuments((prev) =>
-              prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
-            )
-
-            // Update the editing image
-            setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+            // Update the current edit URI
+            setCurrentEditUri(result.uri)
           }
         } catch (error) {
           console.error("Error applying filter:", error)
@@ -801,8 +793,8 @@ export default function ScanScreen() {
       const newRotation = (rotation + degrees) % 360
       setRotation(newRotation)
 
-      // Get the source image - use the current edited image if available to maintain changes
-      const sourceUri = editingImage.editedUri || editingImage.imageUri
+      // Use the current edit URI if available, otherwise use the edited URI or original
+      const sourceUri = currentEditUri || editingImage.editedUri || editingImage.imageUri
 
       // Apply rotation
       const result = await ImageManipulator.manipulateAsync(sourceUri, [{ rotate: degrees }], {
@@ -810,13 +802,8 @@ export default function ScanScreen() {
         format: ImageManipulator.SaveFormat.JPEG,
       })
 
-      // Update the document with the edited image
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc)),
-      )
-
-      // Update the editing image
-      setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+      // Update the current edit URI
+      setCurrentEditUri(result.uri)
     } catch (error) {
       console.error("Error applying rotation:", error)
       Alert.alert("Error", "Failed to rotate image. Please try again.")
@@ -833,8 +820,8 @@ export default function ScanScreen() {
       setIsProcessing(true)
       setBrightness(value)
 
-      // Get the source image - use the current edited image if available to maintain changes
-      const sourceUri = editingImage.editedUri || editingImage.imageUri
+      // Use the current edit URI if available, otherwise use the edited URI or original
+      const sourceUri = currentEditUri || editingImage.editedUri || editingImage.imageUri
 
       // Since brightness isn't directly supported in ImageManipulator, we'll use a workaround
       // with a combination of operations that simulate brightness changes
@@ -846,27 +833,19 @@ export default function ScanScreen() {
       }
 
       // Process the image with brightness adjustment
-      const result = await ImageManipulator.manipulateAsync(
-        sourceUri,
-        operations,
-        {
-          // Adjust compression based on brightness value
-          // For positive brightness (brighter): use lower compression (higher quality)
-          // For negative brightness (darker): use higher compression
-          compress: value > 0 
-            ? Math.max(0.5, 1 - (value / 100)) // Brighter: higher quality (lower compression)
-            : Math.min(0.95, 0.7 + (Math.abs(value) / 200)), // Darker: lower quality (higher compression)
-          format: ImageManipulator.SaveFormat.JPEG,
-        }
-      )
+      const result = await ImageManipulator.manipulateAsync(sourceUri, operations, {
+        // Adjust compression based on brightness value
+        // For positive brightness (brighter): use lower compression (higher quality)
+        // For negative brightness (darker): use higher compression
+        compress:
+          value > 0
+            ? Math.max(0.5, 1 - value / 100) // Brighter: higher quality (lower compression)
+            : Math.min(0.95, 0.7 + Math.abs(value) / 200), // Darker: lower quality (higher compression)
+        format: ImageManipulator.SaveFormat.JPEG,
+      })
 
-      // Update the document with the edited image
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc))
-      )
-
-      // Update the editing image
-      setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+      // Update the current edit URI
+      setCurrentEditUri(result.uri)
     } catch (error) {
       console.error("Error applying brightness:", error)
       Alert.alert("Error", "Failed to adjust brightness. Please try again.")
@@ -883,8 +862,8 @@ export default function ScanScreen() {
       setIsProcessing(true)
       setContrast(value)
 
-      // Get the source image - use the current edited image if available to maintain changes
-      const sourceUri = editingImage.editedUri || editingImage.imageUri
+      // Use the current edit URI if available, otherwise use the edited URI or original
+      const sourceUri = currentEditUri || editingImage.editedUri || editingImage.imageUri
 
       // Since contrast isn't directly supported, we'll use a workaround
       const operations: ImageManipulator.Action[] = []
@@ -895,26 +874,18 @@ export default function ScanScreen() {
       }
 
       // Process the image with contrast adjustment
-      const result = await ImageManipulator.manipulateAsync(
-        sourceUri,
-        operations,
-        {
-          // Adjust compression based on contrast value
-          // Higher contrast = higher compression for more pronounced effect
-          compress: value > 0 
-            ? Math.max(0.5, 0.85 - (value / 150)) // Higher contrast: higher compression
-            : Math.min(0.95, 0.85 + (Math.abs(value) / 300)), // Lower contrast: lower compression
-          format: ImageManipulator.SaveFormat.JPEG,
-        }
-      )
+      const result = await ImageManipulator.manipulateAsync(sourceUri, operations, {
+        // Adjust compression based on contrast value
+        // Higher contrast = higher compression for more pronounced effect
+        compress:
+          value > 0
+            ? Math.max(0.5, 0.85 - value / 150) // Higher contrast: higher compression
+            : Math.min(0.95, 0.85 + Math.abs(value) / 300), // Lower contrast: lower compression
+        format: ImageManipulator.SaveFormat.JPEG,
+      })
 
-      // Update the document with the edited image
-      setScannedDocuments((prev) =>
-        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: result.uri } : doc))
-      )
-
-      // Update the editing image
-      setEditingImage((prev) => (prev ? { ...prev, editedUri: result.uri } : null))
+      // Update the current edit URI
+      setCurrentEditUri(result.uri)
     } catch (error) {
       console.error("Error processing contrast:", error)
       Alert.alert("Error", "Failed to adjust contrast. Please try again.")
@@ -927,11 +898,8 @@ export default function ScanScreen() {
   const resetImage = () => {
     if (!editingImage) return
 
-    setScannedDocuments((prev) =>
-      prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: undefined } : doc)),
-    )
-
-    setEditingImage((prev) => (prev ? { ...prev, editedUri: undefined } : null))
+    // Reset to the original edited URI or null
+    setCurrentEditUri(editingImage.editedUri || null)
     setBrightness(0)
     setContrast(0)
     setRotation(0)
@@ -940,9 +908,17 @@ export default function ScanScreen() {
 
   // Save edited image and return to scan mode
   const saveEditedImage = () => {
+    // Only update the document if we have made changes
+    if (editingImage && currentEditUri) {
+      setScannedDocuments((prev) =>
+        prev.map((doc) => (doc.id === editingImage.id ? { ...doc, editedUri: currentEditUri } : doc)),
+      )
+    }
+
     setStep("scan")
     setEditingImage(null)
     setEditingTool(null)
+    setCurrentEditUri(null)
   }
 
   // Camera Permission Check
@@ -1167,7 +1143,7 @@ export default function ScanScreen() {
         {/* Image Preview */}
         <View style={styles.editImageContainer}>
           <Image
-            source={{ uri: editingImage.editedUri || editingImage.imageUri }}
+            source={{ uri: currentEditUri || editingImage.editedUri || editingImage.imageUri }}
             style={[
               styles.editImage,
               {
@@ -1179,7 +1155,7 @@ export default function ScanScreen() {
 
           {cropMode && (
             <View style={styles.cropOverlay}>
-              {/* Crop box */}
+              {/* Crop box - IMPROVED with better visibility */}
               <View
                 style={[
                   styles.cropBox,
@@ -1191,6 +1167,12 @@ export default function ScanScreen() {
                   },
                 ]}
               >
+                {/* Grid lines for better crop visualization */}
+                <View style={styles.cropGridHorizontal1} />
+                <View style={styles.cropGridHorizontal2} />
+                <View style={styles.cropGridVertical1} />
+                <View style={styles.cropGridVertical2} />
+
                 {/* Draggable corners - IMPROVED */}
                 <View
                   {...topLeftPanResponder.panHandlers}
@@ -1320,12 +1302,12 @@ export default function ScanScreen() {
                       <Minimize size={20} color="#666" />
                     </TouchableOpacity>
                     <View style={styles.slider}>
-                      <View 
+                      <View
                         style={[
-                          styles.sliderTrack, 
+                          styles.sliderTrack,
                           { width: `${((brightness + 50) / 100) * 100}%` },
-                          brightness > 0 ? { backgroundColor: "#6366F1" } : { backgroundColor: "#888" }
-                        ]} 
+                          brightness > 0 ? { backgroundColor: "#6366F1" } : { backgroundColor: "#888" },
+                        ]}
                       />
                     </View>
                     <TouchableOpacity onPress={() => applyBrightness(Math.min(50, brightness + 5))}>
@@ -1346,12 +1328,12 @@ export default function ScanScreen() {
                       <Minimize size={20} color="#666" />
                     </TouchableOpacity>
                     <View style={styles.slider}>
-                      <View 
+                      <View
                         style={[
-                          styles.sliderTrack, 
+                          styles.sliderTrack,
                           { width: `${((contrast + 50) / 100) * 100}%` },
-                          contrast > 0 ? { backgroundColor: "#6366F1" } : { backgroundColor: "#888" }
-                        ]} 
+                          contrast > 0 ? { backgroundColor: "#6366F1" } : { backgroundColor: "#888" },
+                        ]}
                       />
                     </View>
                     <TouchableOpacity onPress={() => applyContrast(Math.min(50, contrast + 5))}>
@@ -2500,6 +2482,39 @@ const styles = StyleSheet.create({
     borderColor: "#fff",
     backgroundColor: "transparent",
   },
+  // Add grid lines for better crop visualization
+  cropGridHorizontal1: {
+    position: "absolute",
+    left: 0,
+    top: "33%",
+    width: "100%",
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.5)",
+  },
+  cropGridHorizontal2: {
+    position: "absolute",
+    left: 0,
+    top: "66%",
+    width: "100%",
+    height: 1,
+    backgroundColor: "rgba(255,255,255,0.5)",
+  },
+  cropGridVertical1: {
+    position: "absolute",
+    top: 0,
+    left: "33%",
+    height: "100%",
+    width: 1,
+    backgroundColor: "rgba(255,255,255,0.5)",
+  },
+  cropGridVertical2: {
+    position: "absolute",
+    top: 0,
+    left: "66%",
+    height: "100%",
+    width: 1,
+    backgroundColor: "rgba(255,255,255,0.5)",
+  },
   cropCorner: {
     position: "absolute",
     width: 30,
@@ -2576,4 +2591,3 @@ const styles = StyleSheet.create({
     marginTop: 12,
   },
 })
-
