@@ -98,6 +98,8 @@ export default function ScanScreen() {
     loading: companiesLoading = false,
   } = useSelector((state: RootState) => state.bussiness)
 
+  console.log("CCCC", companies && companies.length > 0 ? companies[0].org_name : "No company data")
+
   // State for selection flow
   const [step, setStep] = useState<"company" | "document" | "scan" | "edit">("company")
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null)
@@ -281,6 +283,9 @@ export default function ScanScreen() {
             (error) => {
               console.error("Error getting image size:", error)
             },
+            (error) => {
+              console.error("Error getting image dimensions:", error)
+            },
           )
         } catch (error) {
           console.error("Error getting image dimensions:", error)
@@ -392,8 +397,8 @@ export default function ScanScreen() {
       let companyId = undefined
 
       // Safely access company properties with null checks
-      if (company && company.business_sector) {
-        companyName = company.business_sector.replace(/\s+/g, "_")
+      if (company) {
+        companyName = company.org_name.replace(/\s+/g, "_")
         companyId = company.id
       } else {
         console.log("Company not found or has no name, using default")
@@ -531,10 +536,11 @@ export default function ScanScreen() {
         path: newUri,
         documentType: transactionType,
         documentSubtype,
-        companyName: company?.business_sector,
+        companyName: company?.org_name,
         companyId: companyId,
         timestamp: timestamp,
       }
+      console.log('MEMEMMEM DATA',documentMetadata)
 
       // Save metadata to AsyncStorage
       try {
@@ -990,11 +996,11 @@ export default function ScanScreen() {
                       selectedCompany === String(item.id) && styles.companyLogoTextSelected,
                     ]}
                   >
-                    {item.business_sector.substring(0, 2).toUpperCase()}
+                    {item.org_name.substring(0, 2).toUpperCase()}
                   </Text>
                 </View>
                 <Text style={[styles.companyName, selectedCompany === String(item.id) && styles.companyNameSelected]}>
-                  {item.business_sector}
+                  {item.org_name}
                 </Text>
                 {selectedCompany === String(item.id) && (
                   <View style={styles.checkmark}>

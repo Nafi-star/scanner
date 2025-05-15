@@ -53,16 +53,16 @@ export const fetchCompanies = createAsyncThunk("business/fetchCompanies", async 
       return thunkAPI.rejectWithValue("No authentication token available")
     }
 
-    const response = await axios.get<ApiResponse>(`${BASE_URL}/users/kyc/business/`, {
+    const response = await axios.get<ApiResponse>(`${BASE_URL}/users/get-businesses/`, {
       headers: {
         Authorization: `Bearer ${token}`,
       },
     })
 
-    console.log("Business API response:", JSON.stringify(response.data.data))
+    console.log("Business API response:", JSON.stringify(response.data))
 
     // Return just the data array from the response
-    return response.data.data
+    return response.data
   } catch (error: unknown) {
     const axiosError = error as AxiosError
     return thunkAPI.rejectWithValue(axiosError.response?.data || "Failed to fetch companies")
