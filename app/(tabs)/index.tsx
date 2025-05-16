@@ -47,26 +47,27 @@ import { BASE_URL } from "@/constants/config"
 import { useSelector } from "react-redux"
 import type { RootState } from "@/store/store"
 
-// Update the SavedDocument interface to include companyId
+// Update the SavedDocument interface to include the "others" document type
 interface SavedDocument {
   id: string
   title: string
   date: string
   thumbnail: string
-  documentType: "purchase" | "sale" | undefined
+  documentType: "purchase" | "sale" | "others" | undefined
   path?: string
   isPdf?: boolean
   isNew?: boolean
   timestamp?: number
   documentSubtype?: string
   companyName?: string
-  companyId?: number // Add companyId field
-  documentSize?: string // Add document size
+  companyId?: number
+  documentSize?: string
   status?: {
     inDatabase: boolean
     recorded: boolean
     reported: boolean
   }
+  taxPeriod?: number // Add tax period for "others" document type
 }
 
 // Interface for section data
@@ -78,7 +79,7 @@ interface Section {
 // Key for storing viewed document IDs
 const VIEWED_DOCUMENTS_KEY = "viewed_documents"
 
-// Mock documents for demonstration
+// Update the MOCK_DOCUMENTS array to include an "others" type document
 const MOCK_DOCUMENTS: SavedDocument[] = [
   {
     id: "1",
@@ -140,6 +141,22 @@ const MOCK_DOCUMENTS: SavedDocument[] = [
       reported: true,
     },
   },
+  {
+    id: "5",
+    title: "Credit Carried Forward",
+    date: "2024-05-05",
+    thumbnail: "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300",
+    documentType: "others",
+    documentSubtype: "Credit",
+    timestamp: Date.now() - 259200000, // 3 days ago
+    documentSize: "1.5 MB",
+    taxPeriod: 1,
+    status: {
+      inDatabase: true,
+      recorded: false,
+      reported: false,
+    },
+  },
 ]
 
 const { width, height } = Dimensions.get("window")
@@ -189,7 +206,7 @@ export default function DocumentsScreen() {
   const [isSearchActive, setIsSearchActive] = useState(false)
 
   // Add state for tab selection
-  const [activeTab, setActiveTab] = useState<"all" | "purchase" | "sale">("all")
+  const [activeTab, setActiveTab] = useState<"all" | "purchase" | "sale" | "others">("all")
 
   // Add state for loading
   const [isLoading, setIsLoading] = useState(false)
@@ -324,11 +341,12 @@ export default function DocumentsScreen() {
 
   // Update the processFilesInDirectory function to include companyId
   // Find the processFilesInDirectory function and modify it to include companyId
+  // Update the processFilesInDirectory function to detect "others" document type
   const processFilesInDirectory = async (
     directoryPath: string,
     files: string[],
     companyPrefix?: string,
-    companyId?: number, // Add companyId parameter
+    companyId?: number,
   ): Promise<SavedDocument[]> => {
     return await Promise.all(
       files.map(async (file) => {
@@ -339,8 +357,9 @@ export default function DocumentsScreen() {
         let title = file.replace(".pdf", "")
 
         // Determine document type from filename
-        let documentType: "purchase" | "sale" | undefined
+        let documentType: "purchase" | "sale" | "others" | undefined
         let documentSubtype = "General"
+        let taxPeriod = 1 // Default tax period for "others" documents
 
         if (title.toLowerCase().includes("purchase")) {
           documentType = "purchase"
@@ -358,6 +377,18 @@ export default function DocumentsScreen() {
           else if (title.includes("Bill")) documentSubtype = "Bill"
           else if (title.includes("GV1")) documentSubtype = "GV1"
           else if (title.includes("GV2")) documentSubtype = "GV2"
+        } else if (title.toLowerCase().includes("credit") || title.toLowerCase().includes("others")) {
+          documentType = "others"
+
+          // Extract subtype for others
+          if (title.includes("Credit")) documentSubtype = "Credit"
+          else if (title.includes("Tax")) documentSubtype = "Tax"
+
+          // Try to extract tax period from filename if it exists
+          const taxPeriodMatch = title.match(/period[_-]?(\d+)/i)
+          if (taxPeriodMatch && taxPeriodMatch[1]) {
+            taxPeriod = Number.parseInt(taxPeriodMatch[1], 10)
+          }
         }
 
         const parts = title.split("_")
@@ -374,10 +405,12 @@ export default function DocumentsScreen() {
         }
 
         // Generate a thumbnail based on document type
-        const thumbnail =
-          documentType === "purchase"
-            ? "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
-            : "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
+        let thumbnail = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
+        if (documentType === "sale") {
+          thumbnail = "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
+        } else if (documentType === "others") {
+          thumbnail = "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300"
+        }
 
         // Create a unique ID that includes the file path
         const id = `pdf-${directoryPath}-${file}`
@@ -454,9 +487,10 @@ export default function DocumentsScreen() {
           isNew,
           timestamp: timestamp || fileInfo.modificationTime * 1000,
           companyName: companyPrefix,
-          companyId: storedCompanyId, // Use stored company ID if available
+          companyId: storedCompanyId,
           documentSize,
           status,
+          taxPeriod: documentType === "others" ? taxPeriod : undefined,
         }
       }),
     )
@@ -710,10 +744,77 @@ export default function DocumentsScreen() {
     return fileUrl
   }
 
-  // Update the sendDocumentToAPI function to use the document's companyId
-  // Find the sendDocumentToAPI function and update it:
+  // Add a new function to send "others" type documents to the API
+  const sendOthersDocumentToAPI = async (document: SavedDocument) => {
+    if (!document.path) return
+
+    try {
+      setIsSending(true)
+      setActionSheetVisible(false)
+
+      // Get the auth token
+      const token = await AsyncStorage.getItem("token")
+      if (!token) {
+        Alert.alert("Error", "No authentication token available")
+        return
+      }
+
+      // First upload the file to get a URL
+      console.log("[SEND OTHERS] Uploading file:", document.path)
+      const fileUrl = await uploadSingleFile(document.path, token)
+      const fullUrl = fileUrl
+      console.log("[SEND OTHERS] Uploaded file URL:", fullUrl)
+
+      // Create the payload for "others" document type
+      const payload = {
+        name: document.title || "Credit Carried Forward",
+        tax_period: document.taxPeriod || 1,
+        file_url: fullUrl,
+      }
+
+
+      console.log("[SEND OTHERS] Sending payload:", JSON.stringify(payload))
+      console.log("[SEND OTHERS] Sending to:", `${BASE_URL}/report/vat-declaration-extra-files/`)
+
+      // Send the payload to the server
+      const response = await fetch(`${BASE_URL}/report/vat-declaration-extra-files/`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(payload),
+      })
+
+      console.log("[SEND OTHERS] Response status:", response.status)
+
+      if (!response.ok) {
+        const responseText = await response.text()
+        console.log("[SEND OTHERS] Response error:", responseText)
+        throw new Error("Failed to send document to server")
+      }
+
+      const responseData = await response.json()
+      console.log("[SEND OTHERS] Response data:", JSON.stringify(responseData))
+
+      Alert.alert("Success", `Document sent successfully`)
+    } catch (error) {
+      console.error("[SEND OTHERS] Error sending document:", error)
+      Alert.alert("Error", `Failed to send document: ${error.message}`)
+    } finally {
+      setIsSending(false)
+    }
+  }
+
+  // Update the sendDocumentToAPI function to handle different document types
   const sendDocumentToAPI = async (document: SavedDocument) => {
     if (!document.path) return
+
+    // If document type is "others", use the specific function for that
+    if (document.documentType === "others") {
+      await sendOthersDocumentToAPI(document)
+      return
+    }
 
     try {
       setIsSending(true)
@@ -879,9 +980,7 @@ export default function DocumentsScreen() {
     }
   }
 
-  // Update the sendMultipleDocuments function to use document's companyId
-  // Find the sendMultipleDocuments function and update the part where we create the payload:
-  // Send multiple documents
+  // Update the sendMultipleDocuments function to handle different document types
   const sendMultipleDocuments = async () => {
     if (selectedDocuments.length === 0) {
       Alert.alert("No Documents Selected", "Please select at least one document to send.")
@@ -915,26 +1014,11 @@ export default function DocumentsScreen() {
         return
       }
 
-      // Check if all documents have company IDs
-      const missingCompanyIds = docsToSend.filter((doc) => !doc.companyId)
-      if (missingCompanyIds.length > 0) {
-        Alert.alert("Error", "Some documents are missing company IDs")
-        setShowProgressModal(false)
-        return
-      }
-
-      // Group documents by company ID
-      const documentsByCompany = docsToSend.reduce((groups, doc) => {
-        const companyId = doc.companyId!
-        if (!groups[companyId]) {
-          groups[companyId] = {
-            docs: [],
-            companyName: doc.companyName || "Unknown Company",
-          }
-        }
-        groups[companyId].docs.push(doc)
-        return groups
-      }, {})
+      // Separate documents by type
+      const purchaseSaleDocuments = docsToSend.filter(
+        (doc) => doc.documentType === "purchase" || doc.documentType === "sale",
+      )
+      const othersDocuments = docsToSend.filter((doc) => doc.documentType === "others")
 
       // Set total files for progress tracking
       setTotalFiles(docsToSend.length)
@@ -945,81 +1029,34 @@ export default function DocumentsScreen() {
       const failedDocs = []
       let processedFiles = 0
 
-      // Process each company's documents
-      for (const companyId in documentsByCompany) {
-        const companyDocs = documentsByCompany[companyId].docs
-        const companyName = documentsByCompany[companyId].companyName
+      // Process "others" documents first
+      for (const doc of othersDocuments) {
+        processedFiles++
+        setCurrentFileIndex(processedFiles)
+        setProcessingStatus(`Uploading ${doc.title}...`)
 
-        console.log(
-          `[BATCH] Starting batch upload of ${companyDocs.length} documents for company: ${companyName} (ID: ${companyId})`,
-        )
+        try {
+          console.log(`[BATCH] Processing "others" document: ${doc.title}`)
+          console.log(`[BATCH] File path: ${doc.path}`)
 
-        const uploadedFiles = []
+          // Upload the file and get its URL
+          setProcessingStatus(`Uploading file ${processedFiles}/${docsToSend.length}...`)
+          const fileUrl = await uploadSingleFile(doc.path!, token)
+          const fullUrl = fileUrl
 
-        // Upload each document for this company
-        for (let i = 0; i < companyDocs.length; i++) {
-          const doc = companyDocs[i]
-          processedFiles++
-          setCurrentFileIndex(processedFiles)
-          setProcessingStatus(`Uploading ${doc.title}...`)
+          console.log(`[BATCH] Successfully uploaded file. URL: ${fullUrl}`)
 
-          try {
-            console.log(`[BATCH] Processing document ${i + 1}/${companyDocs.length}: ${doc.title}`)
-            console.log(`[BATCH] File path: ${doc.path}`)
-
-            // Upload the file and get its URL
-            setProcessingStatus(`Uploading file ${processedFiles}/${docsToSend.length}...`)
-            const fileUrl = await uploadSingleFile(doc.path!, token)
-            const fullUrl = fileUrl
-
-            console.log(`[BATCH] Successfully uploaded file. URL: ${fullUrl}`)
-
-            uploadedFiles.push({
-              url: fullUrl,
-              document: 0,
-              type: doc.documentSubtype?.toUpperCase() || "INVOICE",
-            })
-
-            results.push({
-              title: doc.title,
-              url: fullUrl,
-              success: true,
-            })
-
-            console.log(`[BATCH] Added to batch: ${doc.title} with URL: ${fullUrl}`)
-          } catch (error) {
-            console.error(`[BATCH] Error uploading document ${doc.title}:`, error)
-            failedDocs.push(doc.title)
-          }
-        }
-
-        // If we have any successfully uploaded files for this company, send them as a batch
-        if (uploadedFiles.length > 0) {
-          setProcessingStatus(`Sending batch for company ${companyName}...`)
-          console.log(
-            `[BATCH] All files uploaded. Sending batch of ${uploadedFiles.length} files to server for company ${companyName}`,
-          )
-
-          // Create the payload with the new JSON structure
+          // Create the payload for "others" document type
           const payload = {
-            name: `${companyName} - Upload (${uploadedFiles.length} files)`,
-            files: uploadedFiles,
-            transaction_type: "Sales",
-            service_type: "Services",
-            business_id: Number(companyId),
-            amount: "-.1",
-            vat: "-148",
-            reference_number: "string",
-            mrc: "string",
-            created_by: userId || 0,
+            name: doc.title || "Credit Carried Forward",
+            tax_period: doc.taxPeriod || 1,
+            file_url: fullUrl,
           }
 
-          console.log(`[BATCH] Using company ID: ${companyId}`)
-          console.log(`[BATCH] Sending payload to ${BASE_URL}/transactions/minimal-create/:`)
-          console.log(JSON.stringify(payload, null, 2))
+          console.log(`[BATCH] Sending "others" document payload:`, JSON.stringify(payload))
 
           // Send the payload to the server
-          const response = await fetch(`${BASE_URL}/transactions/minimal-create/`, {
+          const response = await fetch(`${BASE_URL}/credit-carried-forward/`, {
             method: "POST",
             headers: {
               "Content-Type": "application/json",
@@ -1028,17 +1065,146 @@ export default function DocumentsScreen() {
             body: JSON.stringify(payload),
           })
 
-          console.log(`[BATCH] Server response status: ${response.status}`)
+          console.log(`[BATCH] "Others" document response status: ${response.status}`)
 
           if (!response.ok) {
             const responseText = await response.text()
-            console.log(`[BATCH] Server response error: ${responseText}`)
-            throw new Error("Failed to send documents to server")
+            console.log(`[BATCH] "Others" document response error: ${responseText}`)
+            throw new Error("Failed to send document to server")
           }
 
           const responseData = await response.json()
-          console.log(`[BATCH] Server response data: ${JSON.stringify(responseData, null, 2)}`)
-          console.log(`[BATCH] Batch sending completed successfully for company ${companyName}`)
+          console.log(`[BATCH] "Others" document response data: ${JSON.stringify(responseData)}`)
+
+          results.push({
+            title: doc.title,
+            url: fullUrl,
+            success: true,
+          })
+        } catch (error) {
+          console.error(`[BATCH] Error uploading "others" document ${doc.title}:`, error)
+          failedDocs.push(doc.title)
+        }
+      }
+
+      // Now process purchase/sale documents by company
+      if (purchaseSaleDocuments.length > 0) {
+        // Check if all documents have company IDs
+        const missingCompanyIds = purchaseSaleDocuments.filter((doc) => !doc.companyId)
+        if (missingCompanyIds.length > 0) {
+          Alert.alert("Error", "Some purchase/sale documents are missing company IDs")
+          setShowProgressModal(false)
+          return
+        }
+
+        // Group documents by company ID
+        const documentsByCompany = purchaseSaleDocuments.reduce((groups, doc) => {
+          const companyId = doc.companyId!
+          if (!groups[companyId]) {
+            groups[companyId] = {
+              docs: [],
+              companyName: doc.companyName || "Unknown Company",
+            }
+          }
+          groups[companyId].docs.push(doc)
+          return groups
+        }, {})
+
+        // Process each company's documents
+        for (const companyId in documentsByCompany) {
+          const companyDocs = documentsByCompany[companyId].docs
+          const companyName = documentsByCompany[companyId].companyName
+
+          console.log(
+            `[BATCH] Starting batch upload of ${companyDocs.length} documents for company: ${companyName} (ID: ${companyId})`,
+          )
+
+          const uploadedFiles = []
+
+          // Upload each document for this company
+          for (let i = 0; i < companyDocs.length; i++) {
+            const doc = companyDocs[i]
+            processedFiles++
+            setCurrentFileIndex(processedFiles)
+            setProcessingStatus(`Uploading ${doc.title}...`)
+
+            try {
+              console.log(`[BATCH] Processing document ${i + 1}/${companyDocs.length}: ${doc.title}`)
+              console.log(`[BATCH] File path: ${doc.path}`)
+
+              // Upload the file and get its URL
+              setProcessingStatus(`Uploading file ${processedFiles}/${docsToSend.length}...`)
+              const fileUrl = await uploadSingleFile(doc.path!, token)
+              const fullUrl = fileUrl
+
+              console.log(`[BATCH] Successfully uploaded file. URL: ${fullUrl}`)
+
+              uploadedFiles.push({
+                url: fullUrl,
+                document: 0,
+                type: doc.documentSubtype?.toUpperCase() || "INVOICE",
+              })
+
+              results.push({
+                title: doc.title,
+                url: fullUrl,
+                success: true,
+              })
+
+              console.log(`[BATCH] Added to batch: ${doc.title} with URL: ${fullUrl}`)
+            } catch (error) {
+              console.error(`[BATCH] Error uploading document ${doc.title}:`, error)
+              failedDocs.push(doc.title)
+            }
+          }
+
+          // If we have any successfully uploaded files for this company, send them as a batch
+          if (uploadedFiles.length > 0) {
+            setProcessingStatus(`Sending batch for company ${companyName}...`)
+            console.log(
+              `[BATCH] All files uploaded. Sending batch of ${uploadedFiles.length} files to server for company ${companyName}`,
+            )
+
+            // Create the payload with the new JSON structure
+            const payload = {
+              name: `${companyName} - Upload (${uploadedFiles.length} files)`,
+              files: uploadedFiles,
+              transaction_type: "Sales",
+              service_type: "Services",
+              business_id: Number(companyId),
+              amount: "-.1",
+              vat: "-148",
+              reference_number: "string",
+              mrc: "string",
+              created_by: userId || 0,
+            }
+
+            console.log(`[BATCH] Using company ID: ${companyId}`)
+            console.log(`[BATCH] Sending payload to ${BASE_URL}/transactions/minimal-create/:`)
+            console.log(JSON.stringify(payload, null, 2))
+
+            // Send the payload to the server
+            const response = await fetch(`${BASE_URL}/transactions/minimal-create/`, {
+              method: "POST",
+              headers: {
+                "Content-Type": "application/json",
+                Authorization: `Bearer ${token}`,
+              },
+              body: JSON.stringify(payload),
+            })
+
+            console.log(`[BATCH] Server response status: ${response.status}`)
+
+            if (!response.ok) {
+              const responseText = await response.text()
+              console.log(`[BATCH] Server response error: ${responseText}`)
+              throw new Error("Failed to send documents to server")
+            }
+
+            const responseData = await response.json()
+            console.log(`[BATCH] Server response data: ${JSON.stringify(responseData, null, 2)}`)
+            console.log(`[BATCH] Batch sending completed successfully for company ${companyName}`)
+          }
         }
       }
 
@@ -1214,7 +1380,7 @@ export default function DocumentsScreen() {
     </View>
   )
 
-  // Update the renderItem function to format the time with a more compact format
+  // Update the renderItem function to show tax period for "others" documents
   const renderItem = ({ item }: { item: SavedDocument }) => {
     const isSelected = selectedDocuments.includes(item.id)
 
@@ -1267,6 +1433,13 @@ export default function DocumentsScreen() {
                   <Text style={styles.documentDate}>{item.date}</Text>
                   <Text style={styles.documentTime}>{formattedTime}</Text>
                 </View>
+
+                {/* Show tax period for "others" documents */}
+                {/* {item.documentType === "others" && item.taxPeriod && (
+                  <View style={styles.taxPeriodContainer}>
+                    <Text style={styles.taxPeriodText}>Tax Period: {item.taxPeriod}</Text>
+                  </View>
+                )} */}
 
                 {/* Status Indicators */}
                 <View style={styles.statusIndicators}>
@@ -1339,6 +1512,12 @@ export default function DocumentsScreen() {
           onPress={() => setActiveTab("sale")}
         >
           <Text style={[styles.tabText, activeTab === "sale" && styles.activeTabText]}>Sale</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          style={[styles.tab, activeTab === "others" && styles.activeTab]}
+          onPress={() => setActiveTab("others")}
+        >
+          <Text style={[styles.tabText, activeTab === "others" && styles.activeTabText]}>Others</Text>
         </TouchableOpacity>
       </View>
 
@@ -2009,5 +2188,19 @@ const styles = StyleSheet.create({
     marginTop: 12,
     fontSize: 16,
     color: "#666",
+  },
+  // Add styles for tax period
+  taxPeriodContainer: {
+    backgroundColor: "rgba(255, 193, 7, 0.1)",
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 4,
+    marginBottom: 6,
+    alignSelf: "flex-start",
+  },
+  taxPeriodText: {
+    fontSize: 12,
+    color: "#FF9800",
+    fontWeight: "500",
   },
 })

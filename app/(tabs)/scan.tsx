@@ -44,12 +44,20 @@ import {
   SunMedium,
   Contrast,
   RefreshCcw,
+  Calendar,
 } from "lucide-react-native"
 
 import { useDispatch, useSelector } from "react-redux"
 import type { RootState, AppDispatch } from "@/store/store"
-import type { DocumentData } from "@/types/scanner-types"
-import { fetchCompanies, selectCompany } from "@/store/slices/bussiness"
+import type { DocumentData, DocumentCategory } from "@/types/scanner-types"
+import { OtherDocumentType, type DocumentMetadata } from "@/types/scanner-types"
+import {
+  fetchCompanies,
+  selectCompany,
+  fetchActiveTaxPeriods,
+  selectTaxPeriod,
+  clearTaxPeriods,
+} from "@/store/slices/bussiness"
 import AsyncStorage from "@react-native-async-storage/async-storage"
 
 const { width, height } = Dimensions.get("window")
@@ -69,6 +77,7 @@ interface ScannedDocument {
 const DOCUMENT_TYPES = {
   purchase: ["Invoice", "Bill", "General", "WH1", "WH2"],
   sale: ["Invoice", "Bill", "General", "GV1", "GV2"],
+  other: Object.values(OtherDocumentType),
 }
 
 // Filter presets
@@ -95,16 +104,19 @@ export default function ScanScreen() {
   const {
     companies = [],
     selectedCompany: reduxSelectedCompany,
+    activeTaxPeriods = [],
+    selectedTaxPeriod: reduxSelectedTaxPeriod,
     loading: companiesLoading = false,
   } = useSelector((state: RootState) => state.bussiness)
 
   console.log("CCCC", companies && companies.length > 0 ? companies[0].org_name : "No company data")
 
   // State for selection flow
-  const [step, setStep] = useState<"company" | "document" | "scan" | "edit">("company")
+  const [step, setStep] = useState<"company" | "document" | "taxPeriod" | "scan" | "edit">("company")
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null)
-  const [transactionType, setTransactionType] = useState<"purchase" | "sale">("purchase")
+  const [transactionType, setTransactionType] = useState<DocumentCategory>("purchase")
   const [documentSubtype, setDocumentSubtype] = useState<string | null>(null)
+  const [selectedTaxPeriod, setSelectedTaxPeriod] = useState<number | null>(null)
 
   const [permission, requestPermission] = useCameraPermissions()
   const [cameraType, setCameraType] = useState<CameraType>("back")
@@ -228,6 +240,14 @@ export default function ScanScreen() {
     }
   }, [navigation])
 
+  // Fetch tax periods when a company is selected and document type is "other"
+  useEffect(() => {
+    console.log('lllll',selectedCompany)
+    if (selectedCompany && transactionType === "other" && step === "document" && documentSubtype) {
+      dispatch(fetchActiveTaxPeriods(Number.parseInt(selectedCompany)))
+    }
+  }, [selectedCompany, transactionType, step, documentSubtype, dispatch])
+
   // Handle camera reinitialization after scanning
   useEffect(() => {
     if (!showLastScannedInFrame && lastScannedImage === null && scannedDocuments.length > 0) {
@@ -301,6 +321,7 @@ export default function ScanScreen() {
     setSelectedCompany(null)
     setTransactionType("purchase")
     setDocumentSubtype(null)
+    setSelectedTaxPeriod(null)
     setIsScanning(false)
     setScannedDocuments([])
     setFlashMode("off")
@@ -319,6 +340,7 @@ export default function ScanScreen() {
     setEditingTool(null)
     setActiveCorner(null)
     setCurrentEditUri(null)
+    dispatch(clearTaxPeriods())
   }
 
   // Handle company selection
@@ -332,11 +354,24 @@ export default function ScanScreen() {
     setDocumentSubtype(type)
   }
 
+  // Handle tax period selection
+  const handleTaxPeriodSelect = (taxPeriodId: number) => {
+    setSelectedTaxPeriod(taxPeriodId)
+    dispatch(selectTaxPeriod(taxPeriodId))
+  }
+
   // Handle next step in the flow
   const handleNext = () => {
     if (step === "company" && selectedCompany) {
       setStep("document")
     } else if (step === "document" && documentSubtype && selectedCompany) {
+      if (transactionType === "other") {
+        setStep("taxPeriod")
+      } else {
+        setStep("scan")
+        setIsScanning(true)
+      }
+    } else if (step === "taxPeriod" && selectedTaxPeriod) {
       setStep("scan")
       setIsScanning(true)
     }
@@ -529,24 +564,40 @@ export default function ScanScreen() {
       })
 
       // Store document metadata with company ID
-      const documentMetadata = {
-        id: `pdf-${timestamp}`,
-        title: `${companyName} - ${documentSubtype}`,
-        date: new Date().toISOString().split("T")[0],
-        path: newUri,
+      const documentMetadata: DocumentMetadata = {
+        name: `${documentSubtype} Document`,
         documentType: transactionType,
-        documentSubtype,
-        companyName: company?.org_name,
+        documentSubtype: documentSubtype,
         companyId: companyId,
-        timestamp: timestamp,
+        companyName: company?.org_name,
+        file_url: newUri,
       }
-      console.log('MEMEMMEM DATA',documentMetadata)
+
+      // Add tax period for "other" document types
+      if (transactionType === "other" && selectedTaxPeriod) {
+        documentMetadata.tax_period = selectedTaxPeriod
+      }
+
+      console.log("DOCUMENT METADATA", documentMetadata)
 
       // Save metadata to AsyncStorage
       try {
-        const metadataKey = `document_metadata_${documentMetadata.id}`
+        const metadataKey = `document_metadata_${timestamp}`
         await AsyncStorage.setItem(metadataKey, JSON.stringify(documentMetadata))
         console.log(`Saved document with company ID: ${companyId}`)
+
+        // For "other" document types, prepare the upload metadata
+        if (transactionType === "other") {
+          const uploadMetadata = {
+            name: `file for ${documentSubtype}`,
+            tax_period: selectedTaxPeriod,
+            file_url: newUri,
+          }
+
+          // Save upload metadata for later API upload
+          await AsyncStorage.setItem(`upload_metadata_${timestamp}`, JSON.stringify(uploadMetadata))
+          console.log("Prepared upload metadata:", uploadMetadata)
+        }
       } catch (metadataError) {
         console.log("Error saving document metadata:", metadataError)
       }
@@ -975,8 +1026,16 @@ export default function ScanScreen() {
             </View>
             <View style={styles.stepLine} />
             <View style={styles.stepDot}>
-              <Text style={styles.stepNumber}>3</Text>
+              <Text style={styles.stepNumber}>{transactionType === "other" ? "3" : "3"}</Text>
             </View>
+            {transactionType === "other" && (
+              <>
+                <View style={styles.stepLine} />
+                <View style={styles.stepDot}>
+                  <Text style={styles.stepNumber}>4</Text>
+                </View>
+              </>
+            )}
           </View>
 
           <Text style={styles.subtitle}>Select a company to scan documents for</Text>
@@ -1066,8 +1125,16 @@ export default function ScanScreen() {
             </View>
             <View style={styles.stepLine} />
             <View style={styles.stepDot}>
-              <Text style={styles.stepNumber}>3</Text>
+              <Text style={styles.stepNumber}>{transactionType === "other" ? "3" : "3"}</Text>
             </View>
+            {transactionType === "other" && (
+              <>
+                <View style={styles.stepLine} />
+                <View style={styles.stepDot}>
+                  <Text style={styles.stepNumber}>4</Text>
+                </View>
+              </>
+            )}
           </View>
 
           <Text style={styles.subtitle}>Select document type</Text>
@@ -1095,6 +1162,16 @@ export default function ScanScreen() {
               </View>
               <Text style={[styles.radioText, transactionType === "sale" && styles.radioTextSelected]}>Sale</Text>
             </TouchableOpacity>
+
+            <TouchableOpacity
+              style={[styles.radioOption, transactionType === "other" && styles.radioSelected]}
+              onPress={() => setTransactionType("other")}
+            >
+              <View style={[styles.radioButton, transactionType === "other" && styles.radioButtonSelected]}>
+                {transactionType === "other" && <View style={styles.radioButtonInner} />}
+              </View>
+              <Text style={[styles.radioText, transactionType === "other" && styles.radioTextSelected]}>Other</Text>
+            </TouchableOpacity>
           </View>
 
           {/* Document Subtypes - Scrollable */}
@@ -1121,6 +1198,99 @@ export default function ScanScreen() {
             style={[styles.nextButton, !documentSubtype && styles.nextButtonDisabled]}
             onPress={handleNext}
             disabled={!documentSubtype}
+          >
+            <Text style={styles.nextButtonText}>Next</Text>
+          </TouchableOpacity>
+        </View>
+      </SafeAreaView>
+    )
+  }
+
+  // Render tax period selection screen for "other" document types
+  if (step === "taxPeriod") {
+    return (
+      <SafeAreaView style={styles.container}>
+        <StatusBar barStyle="dark-content" />
+
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => setStep("document")} style={styles.backButton}>
+            <ArrowLeft size={24} color="#333" />
+          </TouchableOpacity>
+          <Text style={styles.headerTitle}>Select Tax Period</Text>
+          <View style={{ width: 24 }} />
+        </View>
+
+        <View style={styles.content}>
+          <View style={styles.stepIndicator}>
+            <View style={[styles.stepDot, styles.stepCompleted]}>
+              <Check size={14} color="#fff" />
+            </View>
+            <View style={[styles.stepLine, styles.stepLineActive]} />
+            <View style={[styles.stepDot, styles.stepCompleted]}>
+              <Check size={14} color="#fff" />
+            </View>
+            <View style={[styles.stepLine, styles.stepLineActive]} />
+            <View style={[styles.stepDot, styles.stepActive]}>
+              <Text style={styles.stepNumber}>3</Text>
+            </View>
+            <View style={styles.stepLine} />
+            <View style={styles.stepDot}>
+              <Text style={styles.stepNumber}>4</Text>
+            </View>
+          </View>
+
+          <Text style={styles.subtitle}>Select active tax period for {documentSubtype}</Text>
+
+          <FlatList
+            data={activeTaxPeriods}
+            renderItem={({ item }) => (
+              <TouchableOpacity
+                style={[styles.taxPeriodItem, selectedTaxPeriod === item.id && styles.taxPeriodItemSelected]}
+                onPress={() => handleTaxPeriodSelect(item.id)}
+                activeOpacity={0.7}
+              >
+                <View style={[styles.taxPeriodIcon, selectedTaxPeriod === item.id && styles.taxPeriodIconSelected]}>
+                  <Calendar size={24} color={selectedTaxPeriod === item.id ? "#fff" : "#666"} />
+                </View>
+                <View style={styles.taxPeriodInfo}>
+                  <Text style={[styles.taxPeriodName, selectedTaxPeriod === item.id && styles.taxPeriodNameSelected]}>
+                    {item.name}
+                  </Text>
+                  <Text style={styles.taxPeriodDate}>
+                    {new Date(item.start_date).toLocaleDateString()} - {new Date(item.end_date).toLocaleDateString()}
+                  </Text>
+                </View>
+                {selectedTaxPeriod === item.id && (
+                  <View style={styles.checkmark}>
+                    <Check size={16} color="#fff" />
+                  </View>
+                )}
+              </TouchableOpacity>
+            )}
+            keyExtractor={(item) => String(item.id)}
+            contentContainerStyle={styles.taxPeriodsList}
+            showsVerticalScrollIndicator={false}
+            ListEmptyComponent={
+              companiesLoading ? (
+                <View style={styles.loadingContainer}>
+                  <ActivityIndicator size="large" color="#6366F1" />
+                  <Text style={styles.loadingText}>Loading tax periods...</Text>
+                </View>
+              ) : (
+                <View style={styles.emptyContainer}>
+                  <Text style={styles.emptyText}>No active tax periods found</Text>
+                </View>
+              )
+            }
+          />
+        </View>
+
+        <View style={styles.footer}>
+          <TouchableOpacity
+            style={[styles.nextButton, !selectedTaxPeriod && styles.nextButtonDisabled]}
+            onPress={handleNext}
+            disabled={!selectedTaxPeriod}
+            activeOpacity={0.8}
           >
             <Text style={styles.nextButtonText}>Next</Text>
           </TouchableOpacity>
@@ -1391,7 +1561,10 @@ export default function ScanScreen() {
       <View style={styles.uiContainer}>
         {/* Header */}
         <SafeAreaView style={styles.cameraHeader}>
-          <TouchableOpacity style={styles.headerButton} onPress={() => setStep("document")}>
+          <TouchableOpacity
+            style={styles.headerButton}
+            onPress={() => (transactionType === "other" ? setStep("taxPeriod") : setStep("document"))}
+          >
             <ArrowLeft color="#fff" size={24} />
           </TouchableOpacity>
 
@@ -1792,6 +1965,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     justifyContent: "center",
     marginVertical: 20,
+    flexWrap: "wrap",
   },
   radioOption: {
     flexDirection: "row",
@@ -1799,6 +1973,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingVertical: 12,
     marginHorizontal: 8,
+    marginBottom: 8,
     borderRadius: 10,
     borderWidth: 1,
     borderColor: "#ddd",
@@ -1874,6 +2049,54 @@ const styles = StyleSheet.create({
     color: "#fff",
     fontSize: 16,
     fontWeight: "600",
+  },
+
+  // Tax Period styles
+  taxPeriodsList: {
+    paddingVertical: 10,
+  },
+  taxPeriodItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    padding: 16,
+    backgroundColor: "#f9f9f9",
+    borderRadius: 12,
+    marginBottom: 12,
+    borderWidth: 1,
+    borderColor: "#eee",
+  },
+  taxPeriodItemSelected: {
+    borderColor: "#6366F1",
+    backgroundColor: "rgba(99, 102, 241, 0.05)",
+  },
+  taxPeriodIcon: {
+    width: 50,
+    height: 50,
+    borderRadius: 25,
+    backgroundColor: "#e5e7eb",
+    marginRight: 16,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  taxPeriodIconSelected: {
+    backgroundColor: "#6366F1",
+  },
+  taxPeriodInfo: {
+    flex: 1,
+  },
+  taxPeriodName: {
+    fontSize: 16,
+    fontWeight: "500",
+    color: "#333",
+    marginBottom: 4,
+  },
+  taxPeriodNameSelected: {
+    color: "#6366F1",
+    fontWeight: "600",
+  },
+  taxPeriodDate: {
+    fontSize: 14,
+    color: "#666",
   },
 
   // Camera screen styles - completely redesigned
