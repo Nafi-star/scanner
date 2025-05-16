@@ -930,7 +930,6 @@ export default function DocumentsScreen() {
         files: [
           {
             url: fullUrl,
-            document: 1,
             type: document.documentSubtype?.toUpperCase() || "INVOICE",
           },
         ],
