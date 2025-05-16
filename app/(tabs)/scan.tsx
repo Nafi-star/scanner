@@ -1254,7 +1254,7 @@ export default function ScanScreen() {
                 </View>
                 <View style={styles.taxPeriodInfo}>
                   <Text style={[styles.taxPeriodName, selectedTaxPeriod === item.id && styles.taxPeriodNameSelected]}>
-                    {item.name}
+                    {item.description}
                   </Text>
                   <Text style={styles.taxPeriodDate}>
                     {new Date(item.start_date).toLocaleDateString()} - {new Date(item.end_date).toLocaleDateString()}
