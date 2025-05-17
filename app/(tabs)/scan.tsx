@@ -1274,9 +1274,9 @@ export default function ScanScreen() {
                   <Calendar size={24} color={selectedTaxPeriod === item.id ? "#fff" : "#666"} />
                 </View>
                 <View style={styles.taxPeriodInfo}>
-                  <Text style={[styles.taxPeriodName, selectedTaxPeriod === item.id && styles.taxPeriodNameSelected]}>
+                  {/* <Text style={[styles.taxPeriodName, selectedTaxPeriod === item.id && styles.taxPeriodNameSelected]}>
                     {item.name}
-                  </Text>
+                  </Text> */}
                   <Text style={styles.taxPeriodDate}>
                     {new Date(item.start_date).toLocaleDateString()} - {new Date(item.end_date).toLocaleDateString()}
                   </Text>

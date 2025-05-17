@@ -19,15 +19,6 @@ export default function SettingsScreen() {
   return (
     <View style={styles.container}>
       <View style={styles.section}>
-        <Text style={styles.sectionTitle}>Preferences</Text>
-        <View style={styles.setting}>
-          <Text style={styles.settingText}>Dark Mode</Text>
-          <Switch
-            value={darkMode}
-            onValueChange={setDarkMode}
-            trackColor={{ false: '#ccc', true: '#007AFF' }}
-          />
-        </View>
         <View style={styles.setting}>
           <Text style={styles.settingText}>Notifications</Text>
           <Switch
