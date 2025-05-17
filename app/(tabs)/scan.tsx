@@ -120,7 +120,7 @@ export default function ScanScreen() {
 
   const [permission, requestPermission] = useCameraPermissions()
   const [cameraType, setCameraType] = useState<CameraType>("back")
-  const [isScanning, setIsScanning] = useState(false)
+  const [isScanning, setIsScanning] = useState(isScanning)
   const [isProcessing, setIsProcessing] = useState(false)
   const [isSaving, setIsSaving] = useState(false)
   const [scannedDocuments, setScannedDocuments] = useState<ScannedDocument[]>([])
@@ -242,9 +242,12 @@ export default function ScanScreen() {
 
   // Fetch tax periods when a company is selected and document type is "other"
   useEffect(() => {
-    console.log('lllll',selectedCompany)
+    console.log("Selected Company ID:", selectedCompany)
     if (selectedCompany && transactionType === "other" && step === "document" && documentSubtype) {
-      dispatch(fetchActiveTaxPeriods(Number.parseInt(selectedCompany)))
+      // Make sure we're passing a valid number
+      const companyId = Number.parseInt(selectedCompany)
+      console.log("Fetching tax periods for company ID:", companyId)
+      dispatch(fetchActiveTaxPeriods(companyId))
     }
   }, [selectedCompany, transactionType, step, documentSubtype, dispatch])
 
@@ -364,10 +367,20 @@ export default function ScanScreen() {
   const handleNext = () => {
     if (step === "company" && selectedCompany) {
       setStep("document")
-    } else if (step === "document" && documentSubtype && selectedCompany) {
+    } else if (step === "document") {
       if (transactionType === "other") {
+        // For "other" document types, set a default subtype and go to tax period selection
+        setDocumentSubtype("Other Document")
         setStep("taxPeriod")
-      } else {
+
+        // Fetch tax periods for the selected company
+        if (selectedCompany) {
+          const companyId = Number.parseInt(selectedCompany)
+          console.log("Fetching tax periods for company ID:", companyId)
+          dispatch(fetchActiveTaxPeriods(companyId))
+        }
+      } else if (documentSubtype && selectedCompany) {
+        // For purchase and sale, require document subtype selection
         setStep("scan")
         setIsScanning(true)
       }
@@ -1174,30 +1187,38 @@ export default function ScanScreen() {
             </TouchableOpacity>
           </View>
 
-          {/* Document Subtypes - Scrollable */}
-          <ScrollView
-            style={styles.subtypeScrollContainer}
-            contentContainerStyle={styles.subtypeContainer}
-            showsVerticalScrollIndicator={true}
-          >
-            {DOCUMENT_TYPES[transactionType].map((type) => (
-              <TouchableOpacity
-                key={type}
-                style={[styles.subtypeButton, documentSubtype === type && styles.subtypeButtonSelected]}
-                onPress={() => handleDocumentTypeSelect(type)}
-              >
-                <FileText size={24} color={documentSubtype === type ? "#6366F1" : "#666"} style={styles.subtypeIcon} />
-                <Text style={[styles.subtypeText, documentSubtype === type && styles.subtypeTextSelected]}>{type}</Text>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
+          {/* Document Subtypes - Scrollable - Only show for purchase and sale */}
+          {transactionType !== "other" && (
+            <ScrollView
+              style={styles.subtypeScrollContainer}
+              contentContainerStyle={styles.subtypeContainer}
+              showsVerticalScrollIndicator={true}
+            >
+              {DOCUMENT_TYPES[transactionType].map((type) => (
+                <TouchableOpacity
+                  key={type}
+                  style={[styles.subtypeButton, documentSubtype === type && styles.subtypeButtonSelected]}
+                  onPress={() => handleDocumentTypeSelect(type)}
+                >
+                  <FileText
+                    size={24}
+                    color={documentSubtype === type ? "#6366F1" : "#666"}
+                    style={styles.subtypeIcon}
+                  />
+                  <Text style={[styles.subtypeText, documentSubtype === type && styles.subtypeTextSelected]}>
+                    {type}
+                  </Text>
+                </TouchableOpacity>
+              ))}
+            </ScrollView>
+          )}
         </View>
 
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[styles.nextButton, !documentSubtype && styles.nextButtonDisabled]}
+            style={[styles.nextButton, !(transactionType === "other" || documentSubtype) && styles.nextButtonDisabled]}
             onPress={handleNext}
-            disabled={!documentSubtype}
+            disabled={!(transactionType === "other" || documentSubtype)}
           >
             <Text style={styles.nextButtonText}>Next</Text>
           </TouchableOpacity>
@@ -1254,7 +1275,7 @@ export default function ScanScreen() {
                 </View>
                 <View style={styles.taxPeriodInfo}>
                   <Text style={[styles.taxPeriodName, selectedTaxPeriod === item.id && styles.taxPeriodNameSelected]}>
-                    {item.description}
+                    {item.name}
                   </Text>
                   <Text style={styles.taxPeriodDate}>
                     {new Date(item.start_date).toLocaleDateString()} - {new Date(item.end_date).toLocaleDateString()}

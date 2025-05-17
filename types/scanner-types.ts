@@ -46,14 +46,11 @@ export interface ScannedDocument {
 // Add the DocumentCategory type to include "other" documents
 export type DocumentCategory = "purchase" | "sale" | "other"
 
-// Add the OtherDocumentType enum
+// If this file contains the OtherDocumentType enum, we need to simplify it
+// Replace the OtherDocumentType enum with a simpler version:
+
 export enum OtherDocumentType {
-  CREDIT_CARRIED_FORWARD = "Credit Carried Forward",
-  TAX_CERTIFICATE = "Tax Certificate",
-  FINANCIAL_STATEMENT = "Financial Statement",
-  BANK_STATEMENT = "Bank Statement",
-  RECEIPT = "Receipt",
-  OTHER = "Other",
+  OTHER = "Other Document",
 }
 
 // Add the DocumentMetadata interface
