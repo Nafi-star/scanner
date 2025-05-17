@@ -19,7 +19,7 @@ import bussinessReducer from './slices/bussiness';
 const persistConfig = {
   key: 'root',
   storage: AsyncStorage,
-  whitelist: ['auth'],
+  whitelist: ['auth','token'],
   writeFailHandler: (error: Error) => {
     console.error('Persist write failed:', error);
   },

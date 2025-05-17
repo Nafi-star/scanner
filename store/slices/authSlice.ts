@@ -29,6 +29,7 @@ export const loadToken = createAsyncThunk(
   async (_, thunkAPI) => {
     try {
       const token = await AsyncStorage.getItem('token');
+      console.log('TOKENENENNE',token)
       const refreshToken = await AsyncStorage.getItem('refreshToken');
       const userStr = await AsyncStorage.getItem('user');
       const role = await AsyncStorage.getItem('role');
