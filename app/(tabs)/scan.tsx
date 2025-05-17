@@ -1727,7 +1727,7 @@ export default function ScanScreen() {
             </TouchableOpacity>
 
             <View style={styles.previewHeaderActions}>
-              <TouchableOpacity
+              {/* <TouchableOpacity
                 onPress={() => {
                   if (selectedPreviewImage) {
                     const docToEdit = scannedDocuments.find(
@@ -1741,7 +1741,7 @@ export default function ScanScreen() {
                 style={styles.previewEditButton}
               >
                 <Sliders color="#fff" size={24} />
-              </TouchableOpacity>
+              </TouchableOpacity> */}
 
               <TouchableOpacity
                 onPress={() => {
