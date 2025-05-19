@@ -71,15 +71,6 @@ export default function AuthScreen() {
           contentContainerStyle={styles.scrollContainer}
           keyboardShouldPersistTaps="handled"
         >
-          <View style={styles.header}>
-            <TouchableOpacity
-              onPress={() => router.back()}
-              style={styles.backButton}
-            >
-              <ArrowLeft size={24} color="#333" />
-            </TouchableOpacity>
-          </View>
-
           <View style={styles.contentWrapper}>
             <View style={styles.content}>
               <View style={styles.titleContainer}>
