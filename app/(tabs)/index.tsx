@@ -1196,7 +1196,7 @@ export default function DocumentsScreen() {
         console.log(
           `[BATCH] All files uploaded. Sending batch of ${uploadedFiles.length} ${transactionType} files to server for company ${companyName}`,
         )
-     console.log('COMPANY IDDDD',companyId)
+        console.log('COMPANY IDDDD',companyId)
         // Create the payload with the new JSON structure
         const payload = {
           name: `${companyName} - ${transactionType} Upload (${uploadedFiles.length} files)`,
