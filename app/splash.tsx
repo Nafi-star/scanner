@@ -1,31 +1,13 @@
 "use client"
 
 import React, { useEffect } from "react"
-import { View, Text, StyleSheet, Image, Animated } from "react-native"
+import { View, Text, StyleSheet, Image } from "react-native"
 import { useRouter } from "expo-router"
 
 export default function SplashScreen() {
   const router = useRouter()
-  const fadeAnim = React.useRef(new Animated.Value(0)).current
-  const scaleAnim = React.useRef(new Animated.Value(0.8)).current
 
   useEffect(() => {
-    // Start animations
-    Animated.parallel([
-      Animated.timing(fadeAnim, {
-        toValue: 1,
-        duration: 1000,
-        useNativeDriver: true,
-      }),
-      Animated.spring(scaleAnim, {
-        toValue: 1,
-        friction: 8,
-        tension: 40,
-        useNativeDriver: true,
-      }),
-    ]).start()
-
-    // Navigate to get started screen after 4 seconds
     const timer = setTimeout(() => {
       router.replace("/auth")
     }, 4000)
@@ -35,21 +17,13 @@ export default function SplashScreen() {
 
   return (
     <View style={styles.container}>
-      <Animated.View
-        style={[
-          styles.logoContainer,
-          {
-            opacity: fadeAnim,
-            transform: [{ scale: scaleAnim }],
-          },
-        ]}
-      >
+      <View style={styles.logoContainer}>
         <Image
           source={require('@/assets/images/scanner.png')}
           style={styles.logo}
         />
         <Text style={styles.appName}>Document Scanner</Text>
-      </Animated.View>
+      </View>
     </View>
   )
 }
