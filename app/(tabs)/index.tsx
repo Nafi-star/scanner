@@ -358,7 +358,7 @@ export default function DocumentsScreen() {
 
         // Determine document type from filename
         let documentType: "purchase" | "sale" | "others" | undefined
-        let documentSubtype = "Others"
+        let documentSubtype : "Invoice" | "General" | "WH1" | "WH2"|"GV1"|"GV2"|"Bill" | "Others" | undefined
         let taxPeriod = 1 // Default tax period for "others" documents
 
         if (title.toLowerCase().includes("purchase")) {
@@ -369,6 +369,7 @@ export default function DocumentsScreen() {
           else if (title.includes("Bill")) documentSubtype = "Bill"
           else if (title.includes("WH1")) documentSubtype = "WH1"
           else if (title.includes("WH2")) documentSubtype = "WH2"
+          else if (title.includes("General")) documentSubtype = "General"
         } else if (title.toLowerCase().includes("sale")) {
           documentType = "sale"
 
@@ -377,11 +378,12 @@ export default function DocumentsScreen() {
           else if (title.includes("Bill")) documentSubtype = "Bill"
           else if (title.includes("GV1")) documentSubtype = "GV1"
           else if (title.includes("GV2")) documentSubtype = "GV2"
+          else if (title.includes("General")) documentSubtype = "General"
         } else if (title.toLowerCase().includes("other") || title.toLowerCase().includes("other")) {
-          documentType = "others"
+          documentType = "others" 
 
           // Extract subtype for others
-
+          if (title.toLowerCase().includes("other")) documentSubtype = "Others"
           // Try to extract tax period from filename if it exists
           const taxPeriodMatch = title.match(/period[_-]?(\d+)/i)
           if (taxPeriodMatch && taxPeriodMatch[1]) {
@@ -1255,7 +1257,7 @@ export default function DocumentsScreen() {
     if (document && document.documentType === "others") {
       Alert.alert(
         "Cannot Select",
-        "Documents of type 'Others' cannot be sent in batch. Please send them individually.",
+        "Documents of type 'Others' cannot be sent in multiple. Please send them individually.",
         [{ text: "OK" }],
       )
       return
