@@ -17,7 +17,8 @@
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"
       ],
-      "package": "com.abelk.documentscanner"
+      "package": "com.abelk.documentscanner",
+      "jsEngine": "hermes"
     },
     "web": {
       "bundler": "metro",

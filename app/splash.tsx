@@ -10,7 +10,7 @@ export default function SplashScreen() {
   useEffect(() => {
     const timer = setTimeout(() => {
       router.replace("/auth")
-    }, 4000)
+    }, 10000)
 
     return () => clearTimeout(timer)
   }, [])
