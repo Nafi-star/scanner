@@ -174,84 +174,59 @@ export default function ScanScreen() {
     bottomRight: createCornerResponder('bottomRight'),
   };
 
-  const panResponders = {
-    topLeft: PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        cropBoxRef.current = cropBox;
-      },
-      onPanResponderMove: (_, gesture) => {
-        setCropBox((prev) => ({
-          x: cropBoxRef.current.x + gesture.dx,
-          y: cropBoxRef.current.y + gesture.dy,
-          width: cropBoxRef.current.width - gesture.dx,
-          height: cropBoxRef.current.height - gesture.dy,
-        }));
-      },
-    }),
-    bottomRight: PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
-      onPanResponderGrant: () => {
-        cropBoxRef.current = cropBox;
-      },
-      onPanResponderMove: (_, gesture) => {
-        setCropBox((prev) => ({
-          ...prev,
-          width: cropBoxRef.current.width + gesture.dx,
-          height: cropBoxRef.current.height + gesture.dy,
-        }));
-      },
-    }),
-  };
-
   const applyDraggableCrop = async () => {
-    if (!selectedPreviewImage) return
-    setIsProcessing(true)
+    if (!selectedPreviewImage) return;
+    setIsProcessing(true);
+
     try {
       const docIndex = scannedDocuments.findIndex(
-        (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage
-      )
-      const sourceUri = scannedDocuments[docIndex].editedUri || scannedDocuments[docIndex].imageUri
-  
-      // Get original image size
-      const imageInfo = await Image.getSize(sourceUri, (imgWidth, imgHeight) => {
-        const viewWidth = Dimensions.get("window").width
-        const viewHeight = Dimensions.get("window").height * 0.7 // based on your previewImage height
-  
-        // scale ratios
-        const scaleX = imgWidth / viewWidth
-        const scaleY = imgHeight / viewHeight
-  
-        const originX = Math.max(0, cropBox.x * scaleX)
-        const originY = Math.max(0, cropBox.y * scaleY)
-        const width = Math.max(1, cropBox.width * scaleX)
-        const height = Math.max(1, cropBox.height * scaleY)
-  
-        ImageManipulator.manipulateAsync(
+        (doc) =>
+          doc.imageUri === selectedPreviewImage ||
+          doc.editedUri === selectedPreviewImage
+      );
+
+      const doc = scannedDocuments[docIndex];
+      const sourceUri = doc.editedUri || doc.imageUri;
+
+      Image.getSize(sourceUri, async (imgWidth, imgHeight) => {
+        const previewWidth = Dimensions.get('window').width;
+        const previewHeight = height * 0.7; // image preview area height
+
+        const scaleX = imgWidth / previewWidth;
+        const scaleY = imgHeight / previewHeight;
+
+        const originX = Math.max(0, cropBox.x * scaleX);
+        const originY = Math.max(0, cropBox.y * scaleY);
+        const widthCrop = Math.min(imgWidth - originX, cropBox.width * scaleX);
+        const heightCrop = Math.min(
+          imgHeight - originY,
+          cropBox.height * scaleY
+        );
+
+        const result = await ImageManipulator.manipulateAsync(
           sourceUri,
-          [{ crop: { originX, originY, width, height } }],
+          [
+            {
+              crop: { originX, originY, width: widthCrop, height: heightCrop },
+            },
+          ],
           { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG }
-        ).then((result) => {
-          const updated = [...scannedDocuments]
-          updated[docIndex].editedUri = result.uri
-          setScannedDocuments(updated)
-          setSelectedPreviewImage(result.uri)
-          setIsProcessing(false)
-          setCropMode(false)
-        }).catch((err) => {
-          console.error("Crop failed:", err)
-          setIsProcessing(false)
-        })
-      }, (err) => {
-        console.error("Failed to get image size:", err)
-        setIsProcessing(false)
-      })
+        );
+
+        const updated = [...scannedDocuments];
+        updated[docIndex].editedUri = result.uri;
+        setScannedDocuments(updated);
+        setSelectedPreviewImage(result.uri);
+
+        setCropMode(false);
+        setIsProcessing(false);
+      });
     } catch (err) {
-      console.error("Crop error:", err)
-      setIsProcessing(false)
+      console.error('Crop error:', err);
+      setIsProcessing(false);
     }
-  }
-  
+  };
+
   const [isSaving, setIsSaving] = useState(isSaving);
   const [scannedDocuments, setScannedDocuments] = useState<ScannedDocument[]>(
     []
@@ -1482,28 +1457,35 @@ export default function ScanScreen() {
                   {...responders.bottomRight.panHandlers}
                 />
 
-                {/* Apply button */}
-                <TouchableOpacity
+                {/* Apply and Cancel Buttons */}
+                <View
                   style={{
                     position: 'absolute',
-                    bottom: -50,
+                    bottom: -60,
                     left: 0,
                     right: 0,
-                    alignItems: 'center',
+                    flexDirection: 'row',
+                    justifyContent: 'space-around',
                   }}
-                  onPress={applyDraggableCrop}
                 >
-                  <Text
-                    style={{
-                      color: '#fff',
-                      backgroundColor: '#6366F1',
-                      padding: 8,
-                      borderRadius: 6,
+                  {/* Cancel */}
+                  <TouchableOpacity
+                    onPress={() => {
+                      setCropMode(false);
                     }}
+                    style={styles.rotationControlButton}
+                  >
+                    <X color="#fff" size={24} />
+                  </TouchableOpacity>
+
+                  {/* Apply */}
+                  <TouchableOpacity
+                    onPress={applyDraggableCrop}
+                    style={styles.rotationControlButton}
                   >
                     <Check color="#fff" size={24} />
-                  </Text>
-                </TouchableOpacity>
+                  </TouchableOpacity>
+                </View>
               </View>
             )}
           </View>
