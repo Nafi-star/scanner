@@ -1040,7 +1040,7 @@ export default function DocumentsScreen() {
       if (othersDocuments.length > 0) {
         Alert.alert(
           "Invalid Selection",
-          "Documents of type 'Others' cannot be sent in batch. Please deselect them and try again.",
+          "Documents of type 'Others' cannot be selected to sent more than one at once. Please deselect them and try again.",
         )
         setShowProgressModal(false)
         setBatchSendingInProgress(false)
@@ -1299,7 +1299,7 @@ export default function DocumentsScreen() {
     if (document && document.documentType === "others") {
       Alert.alert(
         "Cannot Select",
-        "Documents of type 'Others' cannot be sent in batch. Please send them individually.",
+        "Documents of type 'Others' cannot be selected to sent more than one at once. Please send them individually.",
         [{ text: "OK" }],
       )
       return
@@ -1319,7 +1319,7 @@ export default function DocumentsScreen() {
       if (document.documentType === "others") {
         Alert.alert(
           "Cannot Select",
-          "Documents of type 'Others' cannot be sent in batch. Please send them individually.",
+          "Documents of type 'Others' cannot be selected to sent more than one at once. Please send them individually.",
           [{ text: "OK" }],
         )
         return
@@ -1489,13 +1489,13 @@ export default function DocumentsScreen() {
                 {/* Status Indicators */}
                 <View style={styles.statusIndicators}>
                   <View style={styles.statusItem}>
-                    <Database size={16} color={documentStatus.inDatabase ? "#4CAF50" : "#ccc"} />
+                    <Database size={16} color={documentStatus.inDatabase ? "#ccc" : "#ccc"} />
                   </View>
                   <View style={styles.statusItem}>
-                    <CheckCircle size={16} color={documentStatus.recorded ? "#2196F3" : "#ccc"} />
+                    <CheckCircle size={16} color={documentStatus.recorded ? "#ccc" : "#ccc"} />
                   </View>
                   <View style={styles.statusItem}>
-                    <FileCheck size={16} color={documentStatus.reported ? "#FF9800" : "#ccc"} />
+                    <FileCheck size={16} color={documentStatus.reported ? "#ccc" : "#ccc"} />
                   </View>
                 </View>
               </View>
@@ -1804,6 +1804,7 @@ const styles = StyleSheet.create({
   // Tab styles
   tabContainer: {
     flexDirection: "row",
+    justifyContent:"space-between",
     backgroundColor: "#fff",
     paddingHorizontal: 16,
     paddingBottom: 0,
@@ -1823,7 +1824,6 @@ const styles = StyleSheet.create({
   },
   tabText: {
     fontSize: 14,
-    fontWeight: "600",
     color: "#666",
     fontFamily: 'Inter_600SemiBold',
   },
