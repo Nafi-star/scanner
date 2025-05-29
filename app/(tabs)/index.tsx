@@ -1529,6 +1529,7 @@ export default function DocumentsScreen() {
             value={searchQuery}
             onChangeText={setSearchQuery}
             placeholderTextColor="#999"
+            
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery("")}>
@@ -1815,6 +1816,7 @@ const styles = StyleSheet.create({
     marginRight: 8,
     borderBottomWidth: 2,
     borderBottomColor: "transparent",
+    
   },
   activeTab: {
     borderBottomColor: "#007AFF",
@@ -1823,6 +1825,7 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontWeight: "600",
     color: "#666",
+    fontFamily: 'Inter_600SemiBold',
   },
   activeTabText: {
     color: "#007AFF",
@@ -2194,6 +2197,7 @@ const styles = StyleSheet.create({
   documentTitle: {
     fontSize: 16,
     fontWeight: "600",
+    fontFamily: 'Inter_600SemiBold',
     color: "#333",
     marginBottom: 6,
   },
@@ -2203,17 +2207,17 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   documentSize: {
-    fontSize: 14,
+    fontSize: 12,
     color: "#666",
     marginRight: 12,
   },
   documentDate: {
-    fontSize: 14,
+    fontSize: 12,
     color: "#666",
     marginRight: 8,
   },
   documentTime: {
-    fontSize: 14,
+    fontSize: 12,
     color: "#666",
   },
   statusIndicators: {
