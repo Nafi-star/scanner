@@ -7,24 +7,12 @@
     "icon": "./assets/images/scanner.png",
     "scheme": "myapp",
     "userInterfaceStyle": "automatic",
-    "splash": {
-      "image": "https://raw.githubusercontent.com/expo/expo/master/templates/expo-template-blank/assets/splash.png",
-      "resizeMode": "contain",
-      "backgroundColor": "#ffffff"
-    },
-    "assetBundlePatterns": [
-      "**/*"
-    ],
+    "assetBundlePatterns": ["**/*"],
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "com.abelk.documentscanner"
     },
     "android": {
-      "adaptiveIcon": {
-        "foregroundImage": "./assets/images/adaptive-icon.png",
-        "backgroundColor": "#ffffff"
-      },
-      
       "permissions": [
         "android.permission.CAMERA",
         "android.permission.RECORD_AUDIO"

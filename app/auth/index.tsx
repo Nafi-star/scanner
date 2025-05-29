@@ -16,7 +16,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { ArrowLeft } from 'lucide-react-native';
+import { Eye, EyeOff, ArrowLeft } from 'lucide-react-native'; // Import Eye and EyeOff
 import { useDispatch } from 'react-redux';
 import { loginUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -27,20 +27,18 @@ export default function AuthScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false); 
 
   const handleLogin = async () => {
     if (username && password) {
       setIsLoading(true);
       try {
-        // Dispatch the loginUser action from authSlice
         const resultAction = await dispatch(loginUser({ username, password }));
         console.log('REEEEE', resultAction);
 
         if (loginUser.fulfilled.match(resultAction)) {
-          // Login successful
           router.push('/(tabs)');
         } else if (loginUser.rejected.match(resultAction)) {
-          // Login failed
           Alert.alert(
             'Login Failed',
             (resultAction.payload as string) || 'Invalid username or password'
@@ -86,13 +84,26 @@ export default function AuthScreen() {
                   onChangeText={setUsername}
                   autoCapitalize="none"
                 />
-                <TextInput
-                  style={styles.input}
-                  placeholder="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry
-                />
+                <View style={styles.passwordInputContainer}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, paddingRight: 0 }]} // Make input take available space and remove right padding
+                    placeholder="Password"
+                    value={password}
+                    onChangeText={setPassword}
+                    secureTextEntry={!showPassword} // Toggle secureTextEntry
+                  />
+                  <TouchableOpacity
+                    onPress={() => setShowPassword(!showPassword)}
+                    style={styles.passwordToggle}
+                  >
+                    {showPassword ? ( // Show Eye icon when password is NOT shown (hidden)
+                      <Eye color="#666" size={24} />
+                    ) : (
+                      // Show EyeOff icon when password IS shown (visible)
+                      <EyeOff color="#666" size={24} />
+                    )}
+                  </TouchableOpacity>
+                </View>
 
                 <TouchableOpacity
                   style={[
@@ -180,6 +191,17 @@ const styles = StyleSheet.create({
     fontSize: 16,
     fontFamily: 'Inter_400Regular',
     width: '100%',
+  },
+  passwordInputContainer: {
+    flexDirection: 'row', // Arrange children in a row
+    alignItems: 'center', // Vertically center items
+    backgroundColor: '#f5f5f5',
+    borderRadius: 12,
+    width: '100%',
+    paddingRight: 10, // Add padding to the right for the icon
+  },
+  passwordToggle: {
+    padding: 8,
   },
   button: {
     backgroundColor: '#007AFF',
