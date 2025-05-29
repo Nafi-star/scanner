@@ -1501,7 +1501,7 @@ export default function ScanScreen() {
                       borderRadius: 6,
                     }}
                   >
-                    Apply Crop
+                    <Check color="#fff" size={24} />
                   </Text>
                 </TouchableOpacity>
               </View>
