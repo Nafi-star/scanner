@@ -46,6 +46,7 @@ import { BASE_URL } from '@/constants/config';
 // Add user state from Redux
 import { useSelector } from 'react-redux';
 import type { RootState } from '@/store/store';
+import { User } from '@/types/document';
 
 // Update the SavedDocument interface to include the "others" document type
 interface SavedDocument {
@@ -223,8 +224,36 @@ export default function DocumentsScreen() {
   const dispatch = useDispatch<AppDispatch>();
   const [isSending, setIsSending] = useState(false);
 
+
+
   // Fetch user data and selected company from Redux
   const { user } = useSelector((state: RootState) => state.auth);
+
+   // I wanna user from storage rather than in state to fix the user id be 0 please
+   const [USER, setUser] = useState<User | null>(null);
+
+   useEffect(() => {
+    const loadUser = async () => {
+      try {
+        const storedUser = await AsyncStorage.getItem('user');
+        if (storedUser) {
+          const parsedUser = JSON.parse(storedUser);
+          setUser(parsedUser);
+          console.log('USERRR FROM STTTT', parsedUser);
+        } else {
+          console.log('No user found in storage');
+        }
+      } catch (error) {
+        console.error('Error fetching user from storage', error);
+      }
+    };
+
+    loadUser();
+  }, []);
+  
+
+  console.log('user after EFFECT',USER)
+
   const { companies, selectedCompany } = useSelector(
     (state: RootState) => state.bussiness
   );
@@ -842,6 +871,10 @@ export default function DocumentsScreen() {
 
       // Get the auth token
       const token = await AsyncStorage.getItem('token');
+
+     
+    
+
       if (!token) {
         if (!batchSendingInProgress) {
           Alert.alert('Error', 'No authentication token available');
@@ -931,6 +964,7 @@ export default function DocumentsScreen() {
 
       // Get the auth token
       const token = await AsyncStorage.getItem('token');
+     
       if (!token) {
         Alert.alert('Error', 'No authentication token available');
         return;
@@ -1070,12 +1104,13 @@ export default function DocumentsScreen() {
         vat: '0',
         reference_number: 'string',
         mrc: 'string',
-        created_by: userId || 0,
+        created_by: USER?.id || 0,
+        // created_by: userId || 0,
       };
 
       console.log('[SEND] Using company ID:', companyId);
       console.log('[SEND] Using company name:', companyName);
-      console.log('[SEND] Using user ID for created_by:', userId);
+      console.log('[SEND] Using user ID for created_by:', USER?.id);
       console.log('[SEND] Sending payload:', JSON.stringify(payload));
       console.log(
         '[SEND] Sending to:',

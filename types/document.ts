@@ -15,3 +15,7 @@ export type SavedDocument = {
   documentType?: DocumentType
   pages?: number
 }
+export type User = {
+  id: number;
+  name: string;
+};

@@ -1,3 +1,4 @@
 # I don't batch sending of others documents
 # the transaction type for batch sending is not dyanomic pleaase by selecting from purchase and sale .
 # For all Batch is not working well ; for purchase and sale should be independent please
+################# UserId becomes 0 once the user is delay for some time why please fix ; why it be 0 use it from local storage ################
