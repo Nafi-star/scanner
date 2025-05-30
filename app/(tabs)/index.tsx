@@ -223,25 +223,26 @@ export default function DocumentsScreen() {
   // Inside the DocumentsScreen component, add:
   const dispatch = useDispatch<AppDispatch>();
   const [isSending, setIsSending] = useState(false);
-
-
-
+  // Add state to track individual document sending
+  const [sendingDocumentId, setSendingDocumentId] = useState<string | null>(
+    null
+  );
   // Fetch user data and selected company from Redux
   const { user } = useSelector((state: RootState) => state.auth);
 
-   // I wanna user from storage rather than in state to fix the user id be 0 please
-   const [USER, setUser] = useState<User | null>(null);
+  // I wanna user from storage rather than in state to fix the user id be 0 please
+  const [USER, setUser] = useState<User | null>(null);
 
-   useEffect(() => {
+  useEffect(() => {
     const loadUser = async () => {
       try {
         const storedUser = await AsyncStorage.getItem('user');
-        if (storedUser) {
+        if (storedUser !== null) {
           const parsedUser = JSON.parse(storedUser);
           setUser(parsedUser);
-          console.log('USERRR FROM STTTT', parsedUser);
+          console.log('USER FROM STORAGE', parsedUser);
         } else {
-          console.log('No user found in storage');
+          console.warn('No user found in storage');
         }
       } catch (error) {
         console.error('Error fetching user from storage', error);
@@ -250,9 +251,8 @@ export default function DocumentsScreen() {
 
     loadUser();
   }, []);
-  
 
-  console.log('user after EFFECT',USER)
+  console.log('user after EFFECT', USER);
 
   const { companies, selectedCompany } = useSelector(
     (state: RootState) => state.bussiness
@@ -866,14 +866,12 @@ export default function DocumentsScreen() {
       // Only set these if not being called from batch process
       if (!batchSendingInProgress) {
         setIsSending(true);
+        setSendingDocumentId(document.id);
         setActionSheetVisible(false);
       }
 
       // Get the auth token
       const token = await AsyncStorage.getItem('token');
-
-     
-    
 
       if (!token) {
         if (!batchSendingInProgress) {
@@ -944,6 +942,7 @@ export default function DocumentsScreen() {
       // Only reset if not being called from batch process
       if (!batchSendingInProgress) {
         setIsSending(false);
+        setSendingDocumentId(null);
       }
     }
   };
@@ -960,11 +959,12 @@ export default function DocumentsScreen() {
 
     try {
       setIsSending(true);
+      setSendingDocumentId(document.id);
       setActionSheetVisible(false);
 
       // Get the auth token
       const token = await AsyncStorage.getItem('token');
-     
+
       if (!token) {
         Alert.alert('Error', 'No authentication token available');
         return;
@@ -1144,6 +1144,7 @@ export default function DocumentsScreen() {
       Alert.alert('Error', `Failed to send document: ${error.message}`);
     } finally {
       setIsSending(false);
+      setSendingDocumentId(null);
     }
   };
 
@@ -1717,9 +1718,20 @@ export default function DocumentsScreen() {
             <TouchableOpacity
               style={styles.sendButton}
               onPress={() => sendDocumentToAPI(item)}
-              disabled={isSending}
+              disabled={sendingDocumentId !== null}
             >
-              <Send size={20} color="#007AFF" />
+              {sendingDocumentId === item.id ? (
+                <ActivityIndicator size={20} color="#007AFF" />
+              ) : (
+                <Send
+                  size={20}
+                  color={
+                    sendingDocumentId !== null && sendingDocumentId !== item.id
+                      ? '#ccc'
+                      : '#007AFF'
+                  }
+                />
+              )}
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.menuButton}
