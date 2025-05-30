@@ -1682,13 +1682,9 @@ export default function DocumentsScreen() {
             <TouchableOpacity
               style={styles.sendButton}
               onPress={() => sendDocumentToAPI(item)}
-              disabled={isSending} // Disable the button while sending
+              disabled={isSending}
             >
-              {isSending ? (
-                <ActivityIndicator size="small" color="#007AFF" /> // Show indicator
-              ) : (
-                <Send size={20} color="#007AFF" /> // Show send icon
-              )}
+              <Send size={20} color="#007AFF" />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.menuButton}
