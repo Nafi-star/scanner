@@ -2264,12 +2264,12 @@ export default function DocumentsScreen() {
                   <Text style={styles.documentTitle} numberOfLines={1}>
                     {item.title}
                   </Text>
-                  {isSent && (
+                  {/* {isSent && (
                     <View style={styles.sentBadge}>
                       <CheckCircle size={14} color="#fff" />
                       <Text style={styles.sentBadgeText}>SENT</Text>
                     </View>
-                  )}
+                  )} */}
                 </View>
 
                 <View style={styles.documentDetailsRow}>
@@ -3119,7 +3119,7 @@ const styles = StyleSheet.create({
     marginBottom: 6,
   },
   documentTitle: {
-    fontSize: 16,
+    fontSize: 14,
     fontWeight: '600',
     fontFamily: 'Inter_600SemiBold',
     color: '#333',

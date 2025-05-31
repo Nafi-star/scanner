@@ -6,3 +6,4 @@
 
 
 #### for invoice multiple sending not working
+#### Only document for one company can be sent in batch ; documents for different company can't be sent in multiple or batch please.---should be fixed

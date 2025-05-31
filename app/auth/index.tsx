@@ -8,7 +8,6 @@ import {
   TouchableOpacity,
   Image,
   SafeAreaView,
-  StatusBar,
   Alert,
   KeyboardAvoidingView,
   Platform,
@@ -20,6 +19,7 @@ import { Eye, EyeOff, ArrowLeft } from 'lucide-react-native'; // Import Eye and 
 import { useDispatch } from 'react-redux';
 import { loginUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
+import { StatusBar } from 'expo-status-bar';
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -60,7 +60,12 @@ export default function AuthScreen() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="dark-content" />
+           <StatusBar
+        style="dark" 
+        backgroundColor="#fff" 
+        translucent={false}
+        hidden={false}
+      />
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardAvoidingView}
