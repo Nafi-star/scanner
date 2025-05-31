@@ -9,7 +9,7 @@ import {
   FlatList,
   Image,
   SafeAreaView,
-  StatusBar,
+ 
   ActivityIndicator,
   Modal,
   Alert,
@@ -18,6 +18,7 @@ import {
   Platform,
   PanResponder,
 } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
 import { useCameraPermissions, CameraView } from 'expo-camera';
 import type { CameraType } from 'expo-camera';
 import { useRouter, useNavigation } from 'expo-router';
@@ -829,8 +830,12 @@ export default function ScanScreen() {
   if (step === 'company') {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-
+        <StatusBar
+        style="dark" 
+        backgroundColor="#fff" 
+        translucent={false}
+        hidden={false}
+      />
         <View style={styles.header}>
           <TouchableOpacity
             onPress={() => router.back()}
@@ -955,8 +960,12 @@ export default function ScanScreen() {
   if (step === 'document') {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-
+  <StatusBar
+        style="dark" 
+        backgroundColor="#fff" 
+        translucent={false}
+        hidden={false}
+      />
         <View style={styles.header}>
           <TouchableOpacity
             onPress={() => setStep('company')}
@@ -1133,8 +1142,12 @@ export default function ScanScreen() {
   if (step === 'taxPeriod') {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar barStyle="dark-content" />
-
+  <StatusBar
+        style="dark" 
+        backgroundColor="#fff" 
+        translucent={false}
+        hidden={false}
+      />
         <View style={styles.header}>
           <TouchableOpacity
             onPress={() => setStep('document')}
@@ -1245,8 +1258,12 @@ export default function ScanScreen() {
   // Render camera screen
   return (
     <View style={styles.cameraContainer}>
-      <StatusBar barStyle="light-content" />
-
+  <StatusBar
+        style="dark" 
+        backgroundColor="#fff" 
+        translucent={false}
+        hidden={false}
+      />
       <CameraView ref={cameraRef} style={styles.camera} type={cameraType} />
 
       <View style={styles.uiContainer}>
@@ -1650,6 +1667,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
+    // marginTop:50,
     paddingHorizontal: 20,
     paddingTop: Platform.OS === 'ios' ? 10 : 20,
     paddingBottom: 15,

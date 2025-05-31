@@ -39,10 +39,10 @@ export default function RootLayout() {
         <>
           <Stack screenOptions={{ headerShown: false }}>
             <Stack.Screen name="index" />
-            <Stack.Screen name="splash" />
+            {/* <Stack.Screen name="splash" /> */}
             {/* <Stack.Screen name="get-started" /> */}
             <Stack.Screen name="select-company" />
-            <Stack.Screen name="onboarding" />
+            {/* <Stack.Screen name="onboarding" /> */}
             <Stack.Screen name="auth" />
             <Stack.Screen name="(tabs)" />
           </Stack>
