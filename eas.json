@@ -1,15 +1,18 @@
 {
   "cli": {
-    "version": ">= 15.0.12",
+    "version": ">= 15.0.15",
     "appVersionSource": "remote"
   },
   "build": {
     "development": {
-      "developmentClient": false,
-      "distribution": "store"
+      "developmentClient": true,
+      "distribution": "internal"
     },
     "preview": {
-      "distribution": "internal"
+      "distribution": "internal",
+      "env": {
+        "NODE_OPTIONS": "--legacy-peer-deps"
+      }
     },
     "production": {
       "autoIncrement": true
