@@ -15,7 +15,7 @@ import {
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { useState } from 'react';
-import { Eye, EyeOff, ArrowLeft } from 'lucide-react-native'; // Import Eye and EyeOff
+import { Ionicons } from '@expo/vector-icons';
 import { useDispatch } from 'react-redux';
 import { loginUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
@@ -102,10 +102,10 @@ export default function AuthScreen() {
                     style={styles.passwordToggle}
                   >
                     {showPassword ? ( // Show Eye icon when password is NOT shown (hidden)
-                      <Eye color="#666" size={24} />
+                      <Ionicons name="eye-outline" size={24} color="#666" />
                     ) : (
                       // Show EyeOff icon when password IS shown (visible)
-                      <EyeOff color="#666" size={24} />
+                      <Ionicons name="eye-off-outline" size={24} color="#666" />
                     )}
                   </TouchableOpacity>
                 </View>

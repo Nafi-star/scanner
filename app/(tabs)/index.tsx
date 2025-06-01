@@ -21,22 +21,7 @@ import * as IntentLauncher from 'expo-intent-launcher';
 import * as Sharing from 'expo-sharing';
 import { useFocusEffect, useRouter } from 'expo-router';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import {
-  MoreVertical,
-  Share2,
-  Trash2,
-  Edit,
-  CheckCircle,
-  Circle,
-  X,
-  Send,
-  Search,
-  Database,
-  FileCheck,
-  Building2,
-  Clock,
-} from 'lucide-react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 
 // Add import for useDispatch and the saveDocument thunk
@@ -2194,14 +2179,14 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
       >
         <View style={styles.companyHeaderContent}>
           <View style={styles.companyHeaderLeft}>
-            <Building2 size={20} color="#007AFF" style={styles.companyIcon} />
+          <Ionicons name="business-outline" size={20} color="#007AFF" style={styles.companyIcon} />
             <Text style={styles.companySectionHeaderText}>
               {section.title}
             </Text>
           </View>
           <View style={styles.companyHeaderRight}>
             <Text style={styles.companyDocumentCount}>
-              {section.sentCount}/{section.documentCount} sent
+            {section.documentCount}/{section.sentCount} sent
             </Text>
             {/* FLIPPED LOGIC FOR VISUAL INDICATOR */}
             <Ionicons
@@ -2268,11 +2253,11 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
         {selectionMode && (
           <View style={styles.selectionIndicator}>
             {isOthersType || isSent ? (
-              <X size={24} color="#999" />
+              <Ionicons name="close-outline" size={24} color="#999" />
             ) : isSelected ? (
-              <CheckCircle size={24} color="#007AFF" />
+              <Ionicons name="checkmark-circle" size={24} color="#007AFF" />
             ) : (
-              <Circle size={24} color="#999" />
+              <Ionicons name="ellipse-outline" size={24} color="#999" />
             )}
           </View>
         )}
@@ -2318,7 +2303,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
 
                 {isSent && sentTime && (
                   <View style={styles.sentInfoRow}>
-                    <Clock size={12} color="#28a745" />
+                    <Ionicons name="time-outline" size={12} color="#28a745" />
                     <Text style={styles.sentTimeText}>Sent at {sentTime}</Text>
                   </View>
                 )}
@@ -2326,22 +2311,26 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
                 {/* Status Indicators */}
                 <View style={styles.statusIndicators}>
                   <View style={styles.statusItem}>
-                    <Database
-                      size={16}
-                      color={documentStatus.inDatabase ? '#ccc' : '#ccc'}
-                    />
+                  <MaterialCommunityIcons
+             name="database-outline"
+            size={16}
+             color={documentStatus.inDatabase ? '#ccc' : '#ccc'}
+           />
                   </View>
                   <View style={styles.statusItem}>
-                    <CheckCircle
-                      size={16}
-                      color={documentStatus.recorded ? '#ccc' : '#ccc'}
-                    />
+                           <Ionicons
+                           
+            name="checkmark-circle-outline" // Outline for status, filled for selection             
+            size={16}
+             color={documentStatus.recorded ? '#ccc' : '#ccc'}
+           />
                   </View>
                   <View style={styles.statusItem}>
-                    <FileCheck
-                      size={16}
-                      color={documentStatus.reported ? '#ccc' : '#ccc'}
-                    />
+                             <MaterialCommunityIcons
+             name="file-document-outline" // You can also try 'file-check-outline'
+             size={16}
+            color={documentStatus.reported ? '#ccc' : '#ccc'}
+           />
                   </View>
                 </View>
               </View>
@@ -2353,7 +2342,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
           <View style={styles.actionsContainer}>
             {isSent ? (
               <View style={styles.sentIndicator}>
-                <CheckCircle size={20} color="#28a745" />
+                <Ionicons name="checkmark-circle" size={20} color="#28a745" />
               </View>
             ) : (
               <TouchableOpacity
@@ -2364,15 +2353,16 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
                 {sendingDocumentId === item.id ? (
                   <ActivityIndicator size={20} color="#007AFF" />
                 ) : (
-                  <Send
-                    size={20}
-                    color={
-                      sendingDocumentId !== null &&
-                      sendingDocumentId !== item.id
-                        ? '#ccc'
-                        : '#007AFF'
-                    }
-                  />
+                  <Ionicons
+                name="paper-plane-outline"
+                 size={20}
+                 color={
+                   sendingDocumentId !== null &&
+                   sendingDocumentId !== item.id
+                     ? '#ccc'
+                     : '#007AFF'
+                 }
+               />
                 )}
               </TouchableOpacity>
             )}
@@ -2380,7 +2370,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
               style={styles.menuButton}
               onPress={() => toggleDropdown(item.id)}
             >
-              <MoreVertical size={20} color="#666" />
+              <Ionicons name="ellipsis-vertical" size={20} color="#666" />
             </TouchableOpacity>
           </View>
         )}
@@ -2399,7 +2389,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
       />
       <View style={styles.searchContainer}>
         <View style={styles.searchInputContainer}>
-          <Search size={20} color="#666" style={styles.searchIcon} />
+        <Ionicons name="search-outline" size={20} color="#666" style={styles.searchIcon} />
           <TextInput
             style={styles.searchInput}
             placeholder="Search documents..."
@@ -2409,7 +2399,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
           />
           {searchQuery.length > 0 && (
             <TouchableOpacity onPress={() => setSearchQuery('')}>
-              <X size={20} color="#666" />
+              <Ionicons name="close-outline" size={24} color="#666" />
             </TouchableOpacity>
           )}
         </View>
@@ -2479,7 +2469,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
               style={styles.selectionCloseButton}
               onPress={toggleSelectionMode}
             >
-              <X size={24} color="#007AFF" />
+              <Ionicons name="close-outline" size={24} color="#007AFF" />
             </TouchableOpacity>
             <Text style={styles.selectionHeaderTitle}>
               {selectedDocuments.length} selected
@@ -2495,7 +2485,11 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
             onPress={sendMultipleDocuments}
             disabled={selectedDocuments.length === 0 || batchSendingInProgress}
           >
-            <Send size={20} color="#fff" />
+            <Ionicons
+                name="paper-plane-outline"
+                 size={20}
+                 color="#fff"
+               />
             <Text style={styles.sendSelectedButtonText}>
               {batchSendingInProgress ? 'Sending...' : 'Send'}
             </Text>
@@ -2632,7 +2626,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
               if (selectedDocument) showRenameModal(selectedDocument);
             }}
           >
-            <Edit size={22} color="#007AFF" />
+            <Ionicons name="create-outline" size={22} color="#007AFF" />
             <Text style={styles.actionSheetItemText}>Rename</Text>
           </TouchableOpacity>
 
@@ -2643,7 +2637,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
               setActionSheetVisible(false);
             }}
           >
-            <Share2 size={22} color="#007AFF" />
+            <Ionicons name="share-outline" size={22} color="#007AFF" />
             <Text style={styles.actionSheetItemText}>Share</Text>
           </TouchableOpacity>
 
@@ -2654,7 +2648,7 @@ const renderSectionHeader = ({ section }: { section: Section }) => {
               setActionSheetVisible(false);
             }}
           >
-            <Trash2 size={22} color="#FF3B30" />
+            <Ionicons name="trash-outline" size={22} color="#FF3B30" />
             <Text
               style={[
                 styles.actionSheetItemText,

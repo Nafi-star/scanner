@@ -1,5 +1,5 @@
 import { Tabs } from "expo-router"
-import { FileText, Scan, Settings } from "lucide-react-native"
+import { Ionicons } from "@expo/vector-icons"
 import { Platform } from "react-native"
 
 export default function TabLayout() {
@@ -37,21 +37,21 @@ export default function TabLayout() {
         name="index"
         options={{
           title: "Documents",
-          tabBarIcon: ({ color }) => <FileText size={iconSize} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="document-text-outline" size={iconSize} color={color} />,
         }}
       />
       <Tabs.Screen
         name="scan"
         options={{
           title: "Scan",
-          tabBarIcon: ({ color }) => <Scan size={iconSize} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="scan-outline" size={iconSize} color={color} />,
         }}
       />
       <Tabs.Screen
         name="settings"
         options={{
           title: "Settings",
-          tabBarIcon: ({ color }) => <Settings size={iconSize} color={color} />,
+          tabBarIcon: ({ color }) => <Ionicons name="settings-outline" size={iconSize} color={color} />,
         }}
       />
     </Tabs>

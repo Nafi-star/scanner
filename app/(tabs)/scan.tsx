@@ -25,20 +25,7 @@ import { useRouter, useNavigation } from 'expo-router';
 import * as FileSystem from 'expo-file-system';
 import * as Print from 'expo-print';
 import * as ImageManipulator from 'expo-image-manipulator';
-import {
-  Camera,
-  X,
-  Save,
-  Trash2,
-  ArrowLeft,
-  Check,
-  FileText,
-  Scan,
-  RotateCcw,
-  RotateCw,
-  Calendar,
-  Crop,
-} from 'lucide-react-native';
+import { Ionicons,MaterialCommunityIcons } from '@expo/vector-icons';
 
 import { useDispatch, useSelector } from 'react-redux';
 import type { RootState, AppDispatch } from '@/store/store';
@@ -811,7 +798,7 @@ export default function ScanScreen() {
   if (!permission?.granted && step === 'scan') {
     return (
       <View style={styles.permissionContainer}>
-        <Camera size={60} color="#6366F1" />
+        <Ionicons name="camera-outline" size={60} color="#6366F1" />
         <Text style={styles.permissionTitle}>Camera Access Required</Text>
         <Text style={styles.permissionText}>
           We need camera access to scan your documents
@@ -841,7 +828,7 @@ export default function ScanScreen() {
             onPress={() => router.back()}
             style={styles.backButton}
           >
-            <ArrowLeft size={24} color="#333" />
+            <Ionicons name="arrow-back-outline" size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Select Company</Text>
           <View style={{ width: 24 }} />
@@ -916,7 +903,7 @@ export default function ScanScreen() {
                 </Text>
                 {selectedCompany === String(item.id) && (
                   <View style={styles.checkmark}>
-                    <Check size={16} color="#fff" />
+                    <Ionicons name="checkmark-circle" size={16} color="#fff" />
                   </View>
                 )}
               </TouchableOpacity>
@@ -971,7 +958,7 @@ export default function ScanScreen() {
             onPress={() => setStep('company')}
             style={styles.backButton}
           >
-            <ArrowLeft size={24} color="#333" />
+            <Ionicons name="arrow-back-outline" size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Select Document Type</Text>
           <View style={{ width: 24 }} />
@@ -980,7 +967,7 @@ export default function ScanScreen() {
         <View style={styles.content}>
           <View style={styles.stepIndicator}>
             <View style={[styles.stepDot, styles.stepCompleted]}>
-              <Check size={14} color="#fff" />
+            <Ionicons name="checkmark-circle" size={14} color="#fff" />
             </View>
             <View style={[styles.stepLine, styles.stepLineActive]} />
             <View style={[styles.stepDot, styles.stepActive]}>
@@ -1102,11 +1089,8 @@ export default function ScanScreen() {
                   ]}
                   onPress={() => handleDocumentTypeSelect(type)}
                 >
-                  <FileText
-                    size={24}
-                    color={documentSubtype === type ? '#6366F1' : '#666'}
-                    style={styles.subtypeIcon}
-                  />
+                 
+                  <Ionicons name="document-text-outline" size={24} color={documentSubtype === type ? '#6366F1' : '#666'} style={styles.subtypeIcon} />
                   <Text
                     style={[
                       styles.subtypeText,
@@ -1153,7 +1137,7 @@ export default function ScanScreen() {
             onPress={() => setStep('document')}
             style={styles.backButton}
           >
-            <ArrowLeft size={24} color="#333" />
+            <Ionicons name="arrow-back-outline" size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Select Tax Period</Text>
           <View style={{ width: 24 }} />
@@ -1162,11 +1146,11 @@ export default function ScanScreen() {
         <View style={styles.content}>
           <View style={styles.stepIndicator}>
             <View style={[styles.stepDot, styles.stepCompleted]}>
-              <Check size={14} color="#fff" />
+            <Ionicons name="checkmark-circle" size={14} color="#fff" />
             </View>
             <View style={[styles.stepLine, styles.stepLineActive]} />
             <View style={[styles.stepDot, styles.stepCompleted]}>
-              <Check size={14} color="#fff" />
+            <Ionicons name="checkmark-circle" size={14} color="#fff" />
             </View>
             <View style={[styles.stepLine, styles.stepLineActive]} />
             <View style={[styles.stepDot, styles.stepActive]}>
@@ -1200,7 +1184,8 @@ export default function ScanScreen() {
                       styles.taxPeriodIconSelected,
                   ]}
                 >
-                  <Calendar
+                 <Ionicons
+                    name="calendar-outline"
                     size={24}
                     color={selectedTaxPeriod === item.id ? '#fff' : '#666'}
                   />
@@ -1213,7 +1198,7 @@ export default function ScanScreen() {
                 </View>
                 {selectedTaxPeriod === item.id && (
                   <View style={styles.checkmark}>
-                    <Check size={16} color="#fff" />
+                   <Ionicons name="checkmark-circle" size={16} color="#fff" />
                   </View>
                 )}
               </TouchableOpacity>
@@ -1276,12 +1261,12 @@ export default function ScanScreen() {
                 : setStep('document')
             }
           >
-            <ArrowLeft color="#fff" size={24} />
+           <Ionicons name="arrow-back-outline" size={24} color="#fff" />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
             <View style={styles.documentTypeTag}>
-              <FileText size={16} color="#fff" style={{ marginRight: 4 }} />
+            <Ionicons name="document-text-outline" size={16} color="#fff" style={{ marginRight: 4 }} />
               <Text style={styles.documentTypeText}>
                 {transactionType} - {documentSubtype}
               </Text>
@@ -1314,7 +1299,7 @@ export default function ScanScreen() {
                   resizeMode="contain"
                 />
                 <View style={styles.scannedBadge}>
-                  <Check size={20} color="#fff" />
+                <Ionicons name="checkmark-circle" size={20} color="#fff" />
                   <Text style={styles.scannedBadgeText}>Document Scanned</Text>
                 </View>
               </View>
@@ -1361,7 +1346,7 @@ export default function ScanScreen() {
                 <ActivityIndicator size="large" color="#6366F1" />
               ) : (
                 <View style={styles.captureButtonInner}>
-                  <Scan color="#6366F1" size={30} />
+                  <Ionicons name="scan-outline" color="#6366F1" size={30} />
                 </View>
               )}
             </TouchableOpacity>
@@ -1391,7 +1376,7 @@ export default function ScanScreen() {
                 {isSaving ? (
                   <ActivityIndicator size="small" color="#fff" />
                 ) : (
-                  <Save color="#fff" size={24} />
+                  <Ionicons name="save-outline" color="#fff" size={40} />
                 )}
                 <Text style={styles.saveText}>Save</Text>
               </TouchableOpacity>
@@ -1421,7 +1406,7 @@ export default function ScanScreen() {
               }}
               style={styles.previewCloseButton}
             >
-              <X color="#fff" size={24} />
+              <Ionicons name="close-outline" color="#fff" size={24} />
             </TouchableOpacity>
 
             <View style={styles.previewHeaderActions}>
@@ -1440,7 +1425,7 @@ export default function ScanScreen() {
                 }}
                 style={styles.previewDeleteButton}
               >
-                <Trash2 color="#fff" size={24} />
+               <Ionicons name="trash-outline" color="#fff" size={24} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1451,14 +1436,14 @@ export default function ScanScreen() {
               onPress={() => rotateImageInPreview(-90)}
               disabled={cropMode}
             >
-              <RotateCcw size={24} color={cropMode ? '#666' : '#fff'} />
+              <MaterialCommunityIcons name="rotate-left" size={24} color={cropMode ? '#666' : '#fff'} />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.rotationControlButton}
               onPress={() => rotateImageInPreview(90)}
               disabled={cropMode}
             >
-              <RotateCw size={24} color={cropMode ? '#666' : '#fff'} />
+             <MaterialCommunityIcons name="rotate-right" size={24} color={cropMode ? '#666' : '#fff'} />
             </TouchableOpacity>
             <TouchableOpacity
               onPress={() => {
@@ -1480,7 +1465,7 @@ export default function ScanScreen() {
                 cropMode && styles.rotationControlButtonActive,
               ]}
             >
-              <Crop size={24} color="#fff" />
+              <Ionicons name="crop-outline" size={24} color="#fff" />
             </TouchableOpacity>
           </View>
 
@@ -1564,7 +1549,7 @@ export default function ScanScreen() {
                       onPress={() => setCropMode(false)}
                       style={styles.rotationControlButton} // Same style as rotate buttons
                     >
-                      <X size={24} color="#fff" />
+                      <Ionicons name="close-outline" color="#fff" size={24} />
                     </TouchableOpacity>
 
                     <TouchableOpacity
@@ -1572,7 +1557,7 @@ export default function ScanScreen() {
                       style={styles.rotationControlButton}
                       disabled={isProcessing}
                     >
-                      <Check size={24} color={isProcessing ? '#666' : '#fff'} />
+                      <Ionicons name="checkmark-circle" size={24} color={isProcessing ? '#666' : '#fff'}/>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -1612,7 +1597,7 @@ export default function ScanScreen() {
                   }
                 }}
               >
-                <ArrowLeft color="#fff" size={30} />
+               <Ionicons name="arrow-back-outline" size={30} color="#fff" />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1633,11 +1618,7 @@ export default function ScanScreen() {
                   }
                 }}
               >
-                <ArrowLeft
-                  color="#fff"
-                  size={30}
-                  style={{ transform: [{ rotate: '180deg' }] }}
-                />
+                <Ionicons name="arrow-back-outline" size={30} color="#fff" style={{ transform: [{ rotate: '180deg' }] }} />
               </TouchableOpacity>
             </View>
           )}
@@ -1681,7 +1662,7 @@ const styles = StyleSheet.create({
   },
   headerTitle: {
     fontSize: 18,
-    fontWeight: '600',
+    fontFamily:'Inter_600SemiBold',
     color: '#333',
   },
   content: {
@@ -1714,7 +1695,7 @@ const styles = StyleSheet.create({
   },
   stepNumber: {
     fontSize: 14,
-    fontWeight: '600',
+    fontFamily:'Inter_600SemiBold',
     color: '#fff',
   },
   stepLine: {
@@ -1728,6 +1709,7 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     fontSize: 16,
+    fontFamily:'Inter_400Regular',
     color: '#666',
     marginBottom: 20,
     textAlign: 'center',
@@ -1763,7 +1745,7 @@ const styles = StyleSheet.create({
   },
   companyLogoText: {
     fontSize: 18,
-    fontWeight: 'bold',
+    fontFamily:'Inter_600SemiBold',
     color: '#4b5563',
   },
   companyLogoTextSelected: {
@@ -1771,7 +1753,7 @@ const styles = StyleSheet.create({
   },
   companyName: {
     fontSize: 16,
-    fontWeight: '500',
+    fontFamily:'Inter_600SemiBold',
     flex: 1,
     color: '#333',
   },
@@ -1806,7 +1788,7 @@ const styles = StyleSheet.create({
   nextButtonText: {
     color: '#fff',
     fontSize: 18,
-    fontWeight: '600',
+    fontFamily:'Inter_600SemiBold',
   },
   radioContainer: {
     flexDirection: 'row',
@@ -1850,12 +1832,12 @@ const styles = StyleSheet.create({
   },
   radioText: {
     fontSize: 16,
-    fontWeight: '500',
+    fontFamily:'Inter_400Regular',
     color: '#4b5563',
   },
   radioTextSelected: {
     color: '#6366F1',
-    fontWeight: '600',
+    fontFamily:'Inter_400Regular',
   },
   subtypeScrollContainer: {
     maxHeight: 300,
@@ -1982,7 +1964,7 @@ const styles = StyleSheet.create({
   documentTypeText: {
     color: '#fff',
     fontSize: 14,
-    fontWeight: '500',
+    fontFamily:'Inter_400Regular'
   },
 
   // Scan frame styles
@@ -2059,7 +2041,7 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     borderRadius: 16,
     fontSize: 14,
-    fontWeight: '500',
+    fontFamily:'Inter_400Regular'
   },
   scannedPreview: {
     position: 'absolute',
@@ -2133,7 +2115,7 @@ const styles = StyleSheet.create({
   captureText: {
     color: '#fff',
     fontSize: 14,
-    fontWeight: '500',
+    fontFamily:'Inter_400Regular',
     textAlign: 'center',
     backgroundColor: 'transparent',
   },
@@ -2173,9 +2155,10 @@ const styles = StyleSheet.create({
   },
   saveText: {
     color: '#fff',
-    fontSize: 12,
+    fontSize: 14,
     marginTop: 4,
     backgroundColor: 'transparent',
+    fontFamily:'Inter_600SemiBold'
   },
 
   // Preview modal
@@ -2390,7 +2373,7 @@ const styles = StyleSheet.create({
   savingText: {
     marginTop: 12,
     fontSize: 16,
-    fontWeight: '600',
+    fontFamily:'Inter_600SemiBold',
     color: '#333',
   },
 
@@ -2411,7 +2394,7 @@ const styles = StyleSheet.create({
   },
   subtypeText: {
     fontSize: 16,
-    fontWeight: '500',
+    fontFamily:'Inter_400Regular',
     color: '#666',
   },
   subtypeTextSelected: {

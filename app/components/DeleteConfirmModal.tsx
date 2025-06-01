@@ -1,6 +1,6 @@
 import React from "react"
 import { View, Text, StyleSheet, TouchableOpacity, Modal, Animated, Dimensions } from "react-native"
-import { AlertTriangle } from "lucide-react-native"
+import { Ionicons } from "@expo/vector-icons"
 
 type DeleteConfirmModalProps = {
   visible: boolean
@@ -54,7 +54,7 @@ export default function DeleteConfirmModal({
           ]}
         >
           <View style={styles.warningIcon}>
-            <AlertTriangle size={32} color="#FF3B30" />
+          <Ionicons name="warning-outline" size={32} color="#FF3B30" />
           </View>
           <Text style={styles.title}>Delete Document?</Text>
           <Text style={styles.subtitle}>
