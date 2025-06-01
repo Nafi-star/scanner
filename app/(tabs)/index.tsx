@@ -36,6 +36,7 @@ import {
   Building2,
   Clock,
 } from 'lucide-react-native';
+import { Ionicons } from '@expo/vector-icons';
 import DeleteConfirmModal from '../components/DeleteConfirmModal';
 
 // Add import for useDispatch and the saveDocument thunk
@@ -83,6 +84,8 @@ interface Section {
   companyId?: number;
   documentCount?: number;
   sentCount?: number;
+  isCompanyHeader?: boolean; // Add this property
+  isCollapsed?: boolean;      // Add this property
 }
 
 // Key for storing viewed document IDs
@@ -448,6 +451,12 @@ export default function DocumentsScreen() {
           }
         }
       }
+
+      const uniqueCompanyIds = Array.from(
+        new Set(allDocuments.map((doc) => doc.companyId).filter(Boolean) as number[])
+      );
+
+      setCollapsedCompanies(uniqueCompanyIds);
 
       // If we found real documents, use them
       if (allDocuments.length > 0) {
@@ -2020,6 +2029,15 @@ export default function DocumentsScreen() {
     }
   };
 
+  const [collapsedCompanies, setCollapsedCompanies] = useState<number[]>([]); // Stores company IDs that are collapsed
+  const toggleCompanyCollapse = (companyId: number) => {
+    setCollapsedCompanies((prev) =>
+      prev.includes(companyId)
+        ? prev.filter((id) => id !== companyId)
+        : [...prev, companyId]
+    );
+  };
+
   // Filter documents based on search query and active tab
   const getFilteredDocuments = () => {
     let filtered = [...documents];
@@ -2043,50 +2061,62 @@ export default function DocumentsScreen() {
     return filtered;
   };
 
-  // Group documents by company sections, then by day within each company
-  const getDocumentSections = (): Section[] => {
-    const filteredDocs = getFilteredDocuments();
+// Inside the DocumentsScreen component, find the getDocumentSections function:
+const getDocumentSections = (): Section[] => {
+  const filteredDocs = getFilteredDocuments();
 
-    if (filteredDocs.length === 0) {
-      return [];
+  if (filteredDocs.length === 0) {
+    return [];
+  }
+
+  const companyGroups: {
+    [key: string]: { docs: SavedDocument[]; companyId: number };
+  } = {};
+
+  filteredDocs.forEach((doc) => {
+    const companyKey = doc.companyName || 'Unknown Company';
+    const effectiveCompanyId = doc.companyId || 0;
+
+    if (!companyGroups[companyKey]) {
+      companyGroups[companyKey] = {
+        docs: [],
+        companyId: effectiveCompanyId,
+      };
     }
+    companyGroups[companyKey].docs.push(doc);
+  });
 
-    // Group documents by company first
-    const companySections: { [key: string]: SavedDocument[] } = {};
+  const sections: Section[] = [];
 
-    filteredDocs.forEach((doc) => {
-      const companyKey = doc.companyName || 'Unknown Company';
+  Object.keys(companyGroups)
+    .sort()
+    .forEach((companyName) => {
+      const companyInfo = companyGroups[companyName];
+      const companyDocs = companyInfo.docs.sort((a, b) => {
+        return (b.timestamp || 0) - (a.timestamp || 0);
+      });
 
-      if (!companySections[companyKey]) {
-        companySections[companyKey] = [];
-      }
+      const sentCount = companyDocs.filter((doc) => doc.isSent).length;
+      const totalCount = companyDocs.length;
+      const currentCompanyId = companyInfo.companyId;
 
-      companySections[companyKey].push(doc);
-    });
+      // Determine if the *content* is currently collapsed based on user interaction
+      const isContentCollapsed = collapsedCompanies.includes(currentCompanyId);
 
-    // Convert to array of sections with day-based subsections
-    const sections: Section[] = [];
+      // Add company header section
+      sections.push({
+        title: companyName,
+        data: [],
+        companyId: currentCompanyId,
+        documentCount: totalCount,
+        sentCount: sentCount,
+        isCompanyHeader: true,
+        // Pass the state for the *content collapse*
+        isCollapsed: isContentCollapsed,
+      });
 
-    Object.keys(companySections)
-      .sort() // Sort company names alphabetically
-      .forEach((companyName) => {
-        const companyDocs = companySections[companyName].sort((a, b) => {
-          return (b.timestamp || 0) - (a.timestamp || 0); // Newest first
-        });
-
-        const sentCount = companyDocs.filter((doc) => doc.isSent).length;
-        const totalCount = companyDocs.length;
-
-        // Add company header section with a special marker
-        sections.push({
-          title: companyName,
-          data: [],
-          companyId: companyDocs[0]?.companyId || 0, // Ensure always has a companyId
-          documentCount: totalCount,
-          sentCount: sentCount,
-        });
-
-        // Group documents by day within this company
+      // ONLY add day sections if the company content is NOT collapsed
+      if (!isContentCollapsed) { // <-- Use isContentCollapsed here
         const today = new Date();
         today.setHours(0, 0, 0, 0);
 
@@ -2106,7 +2136,6 @@ export default function DocumentsScreen() {
           } else if (docDate.getTime() === yesterday.getTime()) {
             dayKey = 'Yesterday';
           } else {
-            // Format as Month Day (e.g., "May 2")
             dayKey = docDate.toLocaleDateString('en-US', {
               month: 'long',
               day: 'numeric',
@@ -2120,7 +2149,6 @@ export default function DocumentsScreen() {
           dayGroups[dayKey].push(doc);
         });
 
-        // Add day sections for this company
         const dayOrder = ['Today', 'Yesterday'];
         const sortedDayKeys = Object.keys(dayGroups).sort((a, b) => {
           const aIndex = dayOrder.indexOf(a);
@@ -2133,7 +2161,6 @@ export default function DocumentsScreen() {
           } else if (bIndex !== -1) {
             return 1;
           } else {
-            // For other dates, sort by date (newest first)
             const dateA = new Date(a + ', ' + new Date().getFullYear());
             const dateB = new Date(b + ', ' + new Date().getFullYear());
             return dateB.getTime() - dateA.getTime();
@@ -2142,49 +2169,60 @@ export default function DocumentsScreen() {
 
         sortedDayKeys.forEach((dayKey) => {
           sections.push({
-            title: `    ${dayKey}`, // Indent day headers
+            title: `    ${dayKey}`,
             data: dayGroups[dayKey],
-            // Day headers don't have companyId, documentCount, or sentCount
           });
         });
-      });
+      }
+    });
 
-    return sections;
-  };
+  return sections;
+};
+// Inside the DocumentsScreen component, find the renderSectionHeader function:
+const renderSectionHeader = ({ section }: { section: Section }) => {
+  const isCompanyHeader = section.isCompanyHeader;
 
-  const renderSectionHeader = ({ section }: { section: Section }) => {
-    // Check if this is a company header (has documentCount and sentCount) or day header
-    const isCompanyHeader =
-      section.documentCount !== undefined && section.sentCount !== undefined;
-
-    if (isCompanyHeader) {
-      return (
-        <View style={styles.companySectionHeader}>
-          <View style={styles.companyHeaderContent}>
-            <View style={styles.companyHeaderLeft}>
-              <Building2 size={20} color="#007AFF" style={styles.companyIcon} />
-              <Text style={styles.companySectionHeaderText}>
-                {section.title}
-              </Text>
-            </View>
-            <View style={styles.companyHeaderRight}>
-              <Text style={styles.companyDocumentCount}>
-                {section.sentCount}/{section.documentCount} sent
-              </Text>
-            </View>
+  if (isCompanyHeader) {
+    return (
+      <TouchableOpacity
+        style={styles.companySectionHeader}
+        onPress={() =>
+          section.companyId !== undefined &&
+          toggleCompanyCollapse(section.companyId)
+        }
+        activeOpacity={0.7}
+      >
+        <View style={styles.companyHeaderContent}>
+          <View style={styles.companyHeaderLeft}>
+            <Building2 size={20} color="#007AFF" style={styles.companyIcon} />
+            <Text style={styles.companySectionHeaderText}>
+              {section.title}
+            </Text>
           </View>
-          <View style={styles.companySectionDivider} />
+          <View style={styles.companyHeaderRight}>
+            <Text style={styles.companyDocumentCount}>
+              {section.sentCount}/{section.documentCount} sent
+            </Text>
+            {/* FLIPPED LOGIC FOR VISUAL INDICATOR */}
+            <Ionicons
+              name={section.isCollapsed ? 'chevron-forward' : 'chevron-down'}
+              size={20} // Adjust size as needed
+              color="#666"
+              style={styles.collapseIcon} // Use a dedicated style for positioning
+            />
+          </View>
         </View>
-      );
-    } else {
-      // Day header
-      return (
-        <View style={styles.daySectionHeader}>
-          <Text style={styles.daySectionHeaderText}>{section.title}</Text>
-        </View>
-      );
-    }
-  };
+        <View style={styles.companySectionDivider} />
+      </TouchableOpacity>
+    );
+  } else {
+    return (
+      <View style={styles.daySectionHeader}>
+        <Text style={styles.daySectionHeaderText}>{section.title}</Text>
+      </View>
+    );
+  }
+};
 
   // Update the renderItem function to show sent status
   const renderItem = ({ item }: { item: SavedDocument }) => {
@@ -2646,6 +2684,14 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#f8f9fa',
   },
+  companyHeaderRight: {
+    flexDirection: 'row', // Add this to align the indicator with text
+    alignItems: 'center',
+    // ... existing styles ...
+  },
+  collapseIcon: {
+    paddingLeft: 4, 
+  },
   header: {
     backgroundColor: '#fff',
     paddingTop: Platform.OS === 'ios' ? 60 : 20,
@@ -2740,12 +2786,12 @@ const styles = StyleSheet.create({
   },
   companySectionHeaderText: {
     fontSize: 18,
-    fontWeight: '700',
+    fontFamily:'Inter_600SemiBold',
     color: '#333',
   },
-  companyHeaderRight: {
-    alignItems: 'flex-end',
-  },
+  // companyHeaderRight: {
+  //   alignItems: 'flex-end',
+  // },
   companyDocumentCount: {
     fontSize: 12,
     color: '#666',
