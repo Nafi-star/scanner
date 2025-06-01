@@ -1336,27 +1336,27 @@ export default function DocumentsScreen() {
       }
 
       // Step 4: If still no company ID, use the currently selected company from Redux
-      if (!companyId && selectedCompany) {
-        const selectedCompanyObj = companies.find(
-          (c) => c.id === selectedCompany
-        );
-        if (selectedCompanyObj) {
-          companyId = selectedCompanyObj.id;
-          companyName = selectedCompanyObj.org_name;
-          console.log(
-            `[SEND] Using selected company: ${companyName} (ID: ${companyId})`
-          );
-        }
-      }
+      // if (!companyId && selectedCompany) {
+      //   const selectedCompanyObj = companies.find(
+      //     (c) => c.id === selectedCompany
+      //   );
+      //   if (selectedCompanyObj) {
+      //     companyId = selectedCompanyObj.id;
+      //     companyName = selectedCompanyObj.org_name;
+      //     console.log(
+      //       `[SEND] Using selected company: ${companyName} (ID: ${companyId})`
+      //     );
+      //   }
+      // }
 
       // Step 5: If still no company ID, use the first available company
-      if (!companyId && companies.length > 0) {
-        companyId = companies[0].id;
-        companyName = companies[0].org_name;
-        console.log(
-          `[SEND] Using first available company: ${companyName} (ID: ${companyId})`
-        );
-      }
+      // if (!companyId && companies.length > 0) {
+      //   companyId = companies[0].id;
+      //   companyName = companies[0].org_name;
+      //   console.log(
+      //     `[SEND] Using first available company: ${companyName} (ID: ${companyId})`
+      //   );
+      // }
 
       // Final check - if we still don't have a company ID, show error and prompt user
       if (!companyId) {
@@ -1441,7 +1441,7 @@ export default function DocumentsScreen() {
       // Mark document as sent
       await saveSentDocument(document.id);
 
-      Alert.alert('Success', `Document sent successfully for ${companyName}`);
+      Alert.alert('Success', `Document sent successfully`);
     } catch (error) {
       console.error('[SEND] Error sending document:', error);
       Alert.alert('Error', `Failed to send document: ${error.message}`);
@@ -1912,7 +1912,7 @@ export default function DocumentsScreen() {
           )}`
         );
         console.log(
-          `[BATCH] Batch sending completed successfully for company ${companyName}`
+          `[BATCH] Batch sending completed successfully`
         );
       }
     }

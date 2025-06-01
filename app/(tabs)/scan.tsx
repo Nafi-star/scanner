@@ -2411,6 +2411,7 @@ const styles = StyleSheet.create({
   emptyText: {
     fontSize: 16,
     color: '#666',
+    fontFamily:'Inter_400Regular'
   },
   loadingContainer: {
     padding: 20,
@@ -2420,5 +2421,6 @@ const styles = StyleSheet.create({
     marginTop: 10,
     fontSize: 16,
     color: '#666',
+    fontFamily:'Inter_400Regular'
   },
 });

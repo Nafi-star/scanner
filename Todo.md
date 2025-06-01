@@ -11,4 +11,5 @@
 1. removing lucide -react native for icons and replace with ion icons
 2. sending multiple documents only if the documents are document of the same company
 3. changing font on selection type and company,tax period
+5.fix setting company id by what is available please not correct
 4. build to EAS
