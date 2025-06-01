@@ -8,8 +8,8 @@
 #### for invoice multiple sending not working
 #### Only document for one company can be sent in batch ; documents for different company can't be sent in multiple or batch please.---should be fixed
 
-1. removing lucide -react native for icons and replace with ion icons
-2. sending multiple documents only if the documents are document of the same company
-3. changing font on selection type and company,tax period
-5.fix setting company id by what is available please not correct
+1. removing lucide -react native for icons and replace with ion icons ---done
+2. sending multiple documents only if the documents are document of the same company -- not done
+3. changing font on selection type and company,tax period --- done
+5.fix setting company id by what is available please not correct --- commented
 4. build to EAS
