@@ -269,10 +269,34 @@ export default function DocumentsScreen() {
   }, []);
 
   console.log('user after EFFECT', USER);
+  const [companies, setCompanies] = useState<Company[]>([]);
+  // const [selectedCompany, setSelectedCompany] = useState<Company | null>(null);
 
-  const { companies, selectedCompany } = useSelector(
-    (state: RootState) => state.bussiness
-  );
+  useEffect(() => {
+    const loadCompanies = async () => {
+      try {
+        const storedCompanies = await AsyncStorage.getItem('companies');
+        if (storedCompanies !== null) {
+          const parsedCompanies = JSON.parse(storedCompanies);
+          setCompanies(parsedCompanies);
+          console.log('COMPANIES FROM STORAGE', parsedCompanies);
+        } else {
+          console.warn('No companies found in storage');
+        }
+      } catch (error) {
+        console.error('Error fetching companies from storage', error);
+      }
+    };
+
+    loadCompanies();
+  }, []);
+
+ 
+  console.log('COMPANIES:', companies);
+// console.log('SELECTED COMPANY:', selectedCompany);
+  // const { companies, selectedCompany } = useSelector(
+  //   (state: RootState) => state.bussiness
+  // );
   console.log('Using document company IDs directly');
 
   // Add useEffect to handle animation
@@ -1035,13 +1059,13 @@ export default function DocumentsScreen() {
       let companyId = document.companyId;
 
       // If no company ID, try to resolve it
-      if (!companyId) {
-        if (selectedCompany) {
-          companyId = selectedCompany;
-        } else if (companies.length > 0) {
-          companyId = companies[0].id;
-        }
-      }
+      // if (!companyId) {
+      //   if (selectedCompany) {
+      //     companyId = selectedCompany;
+      //   } else if (companies.length > 0) {
+      //     companyId = companies[0].id;
+      //   }
+      // }
 
       if (!companyId) {
         if (!batchSendingInProgress) {
@@ -1508,6 +1532,8 @@ export default function DocumentsScreen() {
         (doc) => selectedDocuments.includes(doc.id) && doc.path && !doc.isSent
       );
 
+      console.log('DDDD TO SEEE',docsToSend)
+
       if (docsToSend.length === 0) {
         Alert.alert('Error', 'No valid documents to send');
         setShowProgressModal(false);
@@ -1520,18 +1546,10 @@ export default function DocumentsScreen() {
       );
       if (docsWithoutCompanyId.length > 0) {
         Alert.alert(
-          'Missing Company Information',
-          `${docsWithoutCompanyId.length} document(s) are missing company information. Please ensure all documents are properly associated with a company.`,
+          'Missing Information',
+          `${docsWithoutCompanyId.length} document(s) are missing information`,
           [
             { text: 'Cancel', style: 'cancel' },
-            {
-              text: 'Go to Companies',
-              onPress: () => {
-                setShowProgressModal(false);
-                setBatchSendingInProgress(false);
-                router.push('/companies');
-              },
-            },
           ]
         );
         setShowProgressModal(false);
@@ -1568,7 +1586,7 @@ export default function DocumentsScreen() {
       ) {
         Alert.alert(
           'Invalid Selection',
-          'Purchase documents with only WH1 or WH2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
+          'documents with only WH1 or WH2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
         );
         setShowProgressModal(false);
         setBatchSendingInProgress(false);
@@ -1582,7 +1600,7 @@ export default function DocumentsScreen() {
       ) {
         Alert.alert(
           'Invalid Selection',
-          'Sale documents with only GV1 or GV2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
+          'documents with only GV1 or GV2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
         );
         setShowProgressModal(false);
         setBatchSendingInProgress(false);
@@ -1933,7 +1951,7 @@ export default function DocumentsScreen() {
     if (document && (document.documentType === 'others' || document.isSent)) {
       const message =
         document.documentType === 'others'
-          ? "Documents of type 'Others' must be sent individually."
+          ? "Documents of type 'Others' sent it individually."
           : 'This document has already been sent.';
       Alert.alert('Cannot Select', message, [{ text: 'OK' }]);
       return;

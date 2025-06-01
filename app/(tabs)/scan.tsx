@@ -538,6 +538,7 @@ export default function ScanScreen() {
       setIsSaving(true);
 
       const company = companies.find((c) => String(c.id) === selectedCompany);
+      console.log('WHILLLLLL SAVING',company)
       let companyName = 'Unknown';
       let companyId = undefined;
 
@@ -545,6 +546,7 @@ export default function ScanScreen() {
         companyName = company.org_name.replace(/\s+/g, '_');
         companyId = company.id;
       }
+
 
       const timestamp = Date.now();
       const documentDir = FileSystem.documentDirectory;
@@ -669,7 +671,7 @@ export default function ScanScreen() {
         companyName: company?.org_name,
         file_url: newUri,
       };
-
+      console.log('META DDDDDATEEE',documentMetadata)
       if (transactionType === 'other' && selectedTaxPeriod) {
         documentMetadata.tax_period = selectedTaxPeriod;
       }
