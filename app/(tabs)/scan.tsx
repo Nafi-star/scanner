@@ -544,7 +544,10 @@ export default function ScanScreen() {
 
       if (company) {
         companyName = company.org_name.replace(/\s+/g, '_');
+        console.log('COOOM NAMEEE',companyName)
         companyId = company.id;
+        console.log('COOOM ID',companyId)
+
       }
 
 

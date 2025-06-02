@@ -1058,14 +1058,8 @@ export default function DocumentsScreen() {
       // Get company ID for business field
       let companyId = document.companyId;
 
-      // If no company ID, try to resolve it
-      // if (!companyId) {
-      //   if (selectedCompany) {
-      //     companyId = selectedCompany;
-      //   } else if (companies.length > 0) {
-      //     companyId = companies[0].id;
-      //   }
-      // }
+      console.log('COMPANY IDDDDDDDDDDDDDDDDDDDD',companyId)
+
 
       if (!companyId) {
         if (!batchSendingInProgress) {

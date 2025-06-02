@@ -13,3 +13,5 @@
 3. changing font on selection type and company,tax period --- done
 5.fix setting company id by what is available please not correct --- commented
 4. build to EAS
+
+### Sale and purchase documents can't be sent in multiple please
