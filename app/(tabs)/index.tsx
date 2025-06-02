@@ -159,64 +159,85 @@ export default function DocumentsScreen() {
     }
   }
 
-  // Helper function to get company ID from folder name
+  // Helper function to get company ID from folder name - FIXED to prioritize ID mapping
   const getCompanyIdFromFolder = async (folderName: string, companiesArray: any[]): Promise<number | undefined> => {
-    console.log(`[COMPANY_ID] Looking for company ID for folder: ${folderName}`)
-    console.log(
-      `[COMPANY_ID] Available companies:`,
-      companiesArray.map((c) => `${c.name || c.org_name} (ID: ${c.id})`),
-    )
-
-    // First check if we have a mapping for this folder
-    if (companyFolderMapping[folderName]) {
-      console.log(`[COMPANY_ID] Found in mapping: ${companyFolderMapping[folderName]}`)
-      return companyFolderMapping[folderName]
-    }
-
-    // If no mapping exists, try to find by name and create mapping
-    const companyName = folderName.replace("_documents", "").replace(/_/g, " ")
-    console.log(`[COMPANY_ID] Extracted company name: ${companyName}`)
-
-    // Try multiple matching strategies using the passed companies array
-    let company = companiesArray.find((c) => c.name === companyName)
-
-    if (!company) {
-      company = companiesArray.find((c) => c.org_name === companyName)
-    }
-
-    if (!company) {
-      company = companiesArray.find((c) => c.name && c.name.replace(/\s+/g, "_") === companyName.replace(/\s+/g, "_"))
-    }
-
-    if (!company) {
-      company = companiesArray.find(
-        (c) => c.org_name && c.org_name.replace(/\s+/g, "_") === companyName.replace(/\s+/g, "_"),
+    try {
+      console.log(`[COMPANY_ID] Looking for company ID for folder: ${folderName}`)
+      console.log(
+        `[COMPANY_ID] Available companies:`,
+        companiesArray.map((c) => `${c.name || c.org_name} (ID: ${c.id})`),
       )
-    }
 
-    // Try case-insensitive matching
-    if (!company) {
-      company = companiesArray.find((c) => c.name && c.name.toLowerCase() === companyName.toLowerCase())
-    }
+      // FIRST PRIORITY: Check if we have a mapping for this folder (this is the most reliable)
+      if (companyFolderMapping[folderName]) {
+        const mappedCompanyId = companyFolderMapping[folderName]
+        console.log(`[COMPANY_ID] Found in mapping: ${mappedCompanyId}`)
 
-    if (!company) {
-      company = companiesArray.find((c) => c.org_name && c.org_name.toLowerCase() === companyName.toLowerCase())
-    }
+        // Verify the company still exists in the companies array
+        const company = companiesArray.find((c) => c.id === mappedCompanyId)
+        if (company) {
+          console.log(`[COMPANY_ID] Verified company exists: ${company.name || company.org_name} (ID: ${company.id})`)
+          return mappedCompanyId
+        } else {
+          console.warn(
+            `[COMPANY_ID] Company ID ${mappedCompanyId} from mapping not found in companies array, removing from mapping`,
+          )
+          // Remove invalid mapping
+          const newMapping = { ...companyFolderMapping }
+          delete newMapping[folderName]
+          await saveCompanyFolderMapping(newMapping)
+        }
+      }
 
-    if (company) {
-      console.log(`[COMPANY_ID] Found company: ${company.name || company.org_name} (ID: ${company.id})`)
-      // Create mapping for future use
-      const newMapping = { ...companyFolderMapping, [folderName]: company.id }
-      await saveCompanyFolderMapping(newMapping)
-      return company.id
-    }
+      // SECOND PRIORITY: Try to find by name and create mapping
+      const companyName = folderName.replace("_documents", "").replace(/_/g, " ")
+      console.log(`[COMPANY_ID] Extracted company name: ${companyName}`)
 
-    console.warn(`[COMPANY_ID] No company found for folder: ${folderName}`)
-    console.warn(
-      `[COMPANY_ID] Available companies:`,
-      companiesArray.map((c) => `${c.name || c.org_name} (ID: ${c.id})`),
-    )
-    return undefined
+      // Try multiple matching strategies using the passed companies array
+      let company = companiesArray.find((c) => c.name === companyName)
+
+      if (!company) {
+        company = companiesArray.find((c) => c.org_name === companyName)
+      }
+
+      if (!company) {
+        company = companiesArray.find((c) => c.name && c.name.replace(/\s+/g, "_") === companyName.replace(/\s+/g, "_"))
+      }
+
+      if (!company) {
+        company = companiesArray.find(
+          (c) => c.org_name && c.org_name.replace(/\s+/g, "_") === companyName.replace(/\s+/g, "_"),
+        )
+      }
+
+      // Try case-insensitive matching
+      if (!company) {
+        company = companiesArray.find((c) => c.name && c.name.toLowerCase() === companyName.toLowerCase())
+      }
+
+      if (!company) {
+        company = companiesArray.find((c) => c.org_name && c.org_name.toLowerCase() === companyName.toLowerCase())
+      }
+
+      if (company) {
+        console.log(`[COMPANY_ID] Found company by name: ${company.name || company.org_name} (ID: ${company.id})`)
+        // Create mapping for future use - this ensures consistency
+        const newMapping = { ...companyFolderMapping, [folderName]: company.id }
+        await saveCompanyFolderMapping(newMapping)
+        console.log(`[COMPANY_ID] Created new mapping: ${folderName} -> ${company.id}`)
+        return company.id
+      }
+
+      console.warn(`[COMPANY_ID] No company found for folder: ${folderName}`)
+      console.warn(
+        `[COMPANY_ID] Available companies:`,
+        companiesArray.map((c) => `${c.name || c.org_name} (ID: ${c.id})`),
+      )
+      return undefined
+    } catch (error) {
+      console.error(`[COMPANY_ID] Error finding company ID for folder ${folderName}:`, error)
+      return undefined
+    }
   }
 
   // Helper function to get folder name from company ID
@@ -358,6 +379,9 @@ export default function DocumentsScreen() {
     if (!selectedCompanyId || !newCompanyName.trim()) return
 
     try {
+      console.log(`[RENAME] Starting rename for company ID: ${selectedCompanyId}`)
+      console.log(`[RENAME] New name: ${newCompanyName.trim()}`)
+
       // Update documents with new company name
       setDocuments((prevDocs) =>
         prevDocs.map((doc) =>
@@ -371,37 +395,52 @@ export default function DocumentsScreen() {
         const oldFolderName = getFolderNameFromCompanyId(selectedCompanyId)
         const newFolderName = `${newCompanyName.trim().replace(/\s+/g, "_")}_documents`
 
-        if (oldFolderName) {
+        console.log(`[RENAME] Old folder: ${oldFolderName}`)
+        console.log(`[RENAME] New folder: ${newFolderName}`)
+
+        if (oldFolderName && oldFolderName !== newFolderName) {
           const oldFolderPath = `${documentDir}${oldFolderName}/`
           const newFolderPath = `${documentDir}${newFolderName}/`
 
           try {
             const folderExists = await FileSystem.getInfoAsync(oldFolderPath)
             if (folderExists.exists) {
+              // Rename the folder
               await FileSystem.moveAsync({
                 from: oldFolderPath,
                 to: newFolderPath,
               })
 
-              // Update folder mapping
+              // CRITICAL: Update folder mapping to maintain company ID association
               const newMapping = { ...companyFolderMapping }
+
+              // Remove old mapping
               delete newMapping[oldFolderName]
+
+              // Add new mapping with the SAME company ID
               newMapping[newFolderName] = selectedCompanyId
+
               await saveCompanyFolderMapping(newMapping)
 
-              console.log(`Renamed company folder from ${oldFolderName} to ${newFolderName}`)
+              console.log(`[RENAME] Successfully renamed folder from ${oldFolderName} to ${newFolderName}`)
+              console.log(`[RENAME] Updated mapping: ${newFolderName} -> ${selectedCompanyId}`)
             }
           } catch (error) {
-            console.error("Error renaming company folder:", error)
+            console.error("[RENAME] Error renaming company folder:", error)
+            Alert.alert(
+              "Warning",
+              "Company name updated but folder rename failed. Documents will still work correctly.",
+            )
           }
         }
       }
 
       setCompanyRenameModalVisible(false)
       setSelectedCompanyId(null)
+      setNewCompanyName("")
       Alert.alert("Success", "Company renamed successfully")
     } catch (error) {
-      console.error("Error renaming company:", error)
+      console.error("[RENAME] Error renaming company:", error)
       Alert.alert("Error", "Failed to rename company")
     }
   }
@@ -688,12 +727,10 @@ export default function DocumentsScreen() {
         // Determine document type from filename
         let documentType: "purchase" | "sale" | "others" | undefined
         let documentSubtype: "Invoice" | "General" | "WH1" | "WH2" | "GV1" | "GV2" | "Bill" | "Others" | undefined
-        let taxPeriod = 1 // Default tax period for "others" documents
+        let taxPeriod = 1
 
         if (title.toLowerCase().includes("purchase")) {
           documentType = "purchase"
-
-          // Extract subtype
           if (title.includes("Invoice")) documentSubtype = "Invoice"
           else if (title.includes("Bill")) documentSubtype = "Bill"
           else if (title.includes("WH1")) documentSubtype = "WH1"
@@ -701,8 +738,6 @@ export default function DocumentsScreen() {
           else if (title.includes("General")) documentSubtype = "General"
         } else if (title.toLowerCase().includes("sale")) {
           documentType = "sale"
-
-          // Extract subtype
           if (title.includes("Invoice")) documentSubtype = "Invoice"
           else if (title.includes("Bill")) documentSubtype = "Bill"
           else if (title.includes("GV1")) documentSubtype = "GV1"
@@ -710,10 +745,7 @@ export default function DocumentsScreen() {
           else if (title.includes("General")) documentSubtype = "General"
         } else if (title.toLowerCase().includes("other")) {
           documentType = "others"
-
-          // Extract subtype for others
-          if (title.toLowerCase().includes("other")) documentSubtype = "Others"
-          // Try to extract tax period from filename if it exists
+          documentSubtype = "Others"
           const taxPeriodMatch = title.match(/period[_-]?(\d+)/i)
           if (taxPeriodMatch && taxPeriodMatch[1]) {
             taxPeriod = Number.parseInt(taxPeriodMatch[1], 10)
@@ -723,17 +755,14 @@ export default function DocumentsScreen() {
         const parts = title.split("_")
         let timestamp: number | null = null
 
-        // Try to extract timestamp from filename
         if (parts.length > 1) {
           const lastPart = parts[parts.length - 1]
           if (!isNaN(Number(lastPart))) {
             timestamp = Number(lastPart)
-            // Remove the timestamp part from title
             title = parts.slice(0, -1).join("_")
           }
         }
 
-        // Generate a thumbnail based on document type
         let thumbnail = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
         if (documentType === "sale") {
           thumbnail = "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
@@ -741,63 +770,69 @@ export default function DocumentsScreen() {
           thumbnail = "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300"
         }
 
-        // Create a unique ID that includes the file path
         const id = `pdf-${directoryPath}-${file}`
-
-        // Determine if this is a new document
         const isNew = !viewedDocuments.includes(id)
 
-        // If we have a company prefix, add it to the title
-        const displayTitle = companyPrefix && documentSubtype ? `${companyPrefix} - ${documentSubtype}` : title
+        // PRIORITY 1: Use the passed company ID (from folder mapping)
+        let finalCompanyId = companyId
+        let finalCompanyName = companyPrefix
 
-        // Try to load metadata from AsyncStorage
-        let storedCompanyId = companyId
-        try {
-          const metadataKey = `document_metadata_${timestamp || Date.now()}`
-          const storedMetadata = await AsyncStorage.getItem(metadataKey)
-          if (storedMetadata) {
-            const metadata = JSON.parse(storedMetadata)
-            if (metadata.companyId) {
-              storedCompanyId = metadata.companyId
-              console.log(`[PROCESS_FILES] Using company ID from metadata: ${storedCompanyId}`)
+        // PRIORITY 2: If no company ID passed, try to load from metadata
+        if (!finalCompanyId) {
+          try {
+            const metadataKey = `document_metadata_${timestamp || Date.now()}`
+            const storedMetadata = await AsyncStorage.getItem(metadataKey)
+            if (storedMetadata) {
+              const metadata = JSON.parse(storedMetadata)
+              if (metadata.companyId) {
+                finalCompanyId = metadata.companyId
+                console.log(`[PROCESS_FILES] Using company ID from metadata: ${finalCompanyId}`)
+
+                // Get the current company name from Redux store using the ID
+                const company = companies.find((c) => c.id === metadata.companyId)
+                if (company) {
+                  finalCompanyName = company.org_name || company.name
+                  console.log(`[PROCESS_FILES] Updated company name from Redux: ${finalCompanyName}`)
+                }
+              }
             }
+          } catch (error) {
+            console.log(`[PROCESS_FILES] Error loading metadata for ${file}:`, error)
           }
-        } catch (error) {
-          console.log(`[PROCESS_FILES] Error loading metadata for ${file}:`, error)
         }
 
-        // If we still don't have a company ID and have a company prefix, save it
-        if (!storedCompanyId && companyPrefix && companyId) {
-          storedCompanyId = companyId
-
-          // Save this company ID to metadata for future use
+        // PRIORITY 3: If we have company info, save/update metadata for consistency
+        if (finalCompanyId && finalCompanyName) {
           try {
-            const metadataKey = `document_metadata_${id}`
+            const metadataKey = `document_metadata_${timestamp || Date.now()}`
             const metadata = {
-              companyId: storedCompanyId,
-              companyName: companyPrefix,
+              companyId: finalCompanyId,
+              companyName: finalCompanyName,
+              documentType,
+              documentSubtype,
+              file_url: directoryPath + file,
+              name: documentSubtype || "Document",
             }
             await AsyncStorage.setItem(metadataKey, JSON.stringify(metadata))
-            console.log(`[PROCESS_FILES] Saved company ID ${storedCompanyId} to metadata for document ${id}`)
+            console.log(`[PROCESS_FILES] Saved/updated metadata for ${file} with company ID: ${finalCompanyId}`)
           } catch (error) {
-            console.log(`[PROCESS_FILES] Error saving metadata for document ${id}:`, error)
+            console.log(`[PROCESS_FILES] Error saving metadata for ${file}:`, error)
           }
         }
 
-        // Final validation - ensure we have a valid company ID
-        if (!storedCompanyId) {
+        // Use the display title with current company name
+        const displayTitle = finalCompanyName && documentSubtype ? `${finalCompanyName} - ${documentSubtype}` : title
+
+        if (!finalCompanyId) {
           console.warn(`[PROCESS_FILES] Document ${displayTitle} has no company ID!`)
-          console.warn(`[PROCESS_FILES] Company prefix: ${companyPrefix}, passed companyId: ${companyId}`)
         } else {
-          console.log(`[PROCESS_FILES] Document ${displayTitle} assigned to company ID: ${storedCompanyId}`)
+          console.log(`[PROCESS_FILES] Document ${displayTitle} assigned to company ID: ${finalCompanyId}`)
         }
 
-        // Get file size
         const fileSizeInBytes = fileInfo.size || 0
         const fileSizeInMB = (fileSizeInBytes / (1024 * 1024)).toFixed(1)
         const documentSize = `${fileSizeInMB} MB`
 
-        // Generate random status for demo
         const status = {
           inDatabase: Math.random() > 0.2,
           recorded: Math.random() > 0.4,
@@ -815,12 +850,11 @@ export default function DocumentsScreen() {
           documentSubtype,
           isNew,
           timestamp: timestamp || fileInfo.modificationTime * 1000,
-          companyName: companyPrefix,
-          companyId: storedCompanyId,
+          companyName: finalCompanyName,
+          companyId: finalCompanyId,
           documentSize,
           status,
           taxPeriod: documentType === "others" ? taxPeriod : undefined,
-          // Don't set sent status here - it will be loaded separately
           isSent: false,
           sentAt: undefined,
         }
