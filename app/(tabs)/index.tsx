@@ -443,66 +443,6 @@ export default function DocumentsScreen() {
     setCompanyDeleteModalVisible(true);
   };
 
-  // const renameCompany = async () => {
-  //   if (!selectedCompanyId || !newCompanyName.trim()) return
-
-  //   try {
-  //     console.log(`[RENAME] Starting rename for company ID: ${selectedCompanyId}`)
-  //     console.log(`[RENAME] New name: ${newCompanyName.trim()}`)
-
-  //     // Update documents with new company name
-  //     setDocuments((prevDocs) =>
-  //       prevDocs.map((doc) =>
-  //         doc.companyId === selectedCompanyId ? { ...doc, companyName: newCompanyName.trim() } : doc,
-  //       ),
-  //     )
-
-  //     // Update company folder name in file system
-  //     const documentDir = FileSystem.documentDirectory
-  //     if (documentDir) {
-  //       const oldFolderName = getFolderNameFromCompanyId(selectedCompanyId)
-  //       const newFolderName = `${newCompanyName.trim().replace(/\s+/g, "_")}_documents`
-
-  //       console.log(`[RENAME] Old folder: ${oldFolderName}`)
-  //       console.log(`[RENAME] New folder: ${newFolderName}`)
-
-  //       if (oldFolderName && oldFolderName !== newFolderName) {
-  //         const oldFolderPath = `${documentDir}${oldFolderName}/`
-  //         const newFolderPath = `${documentDir}${newFolderName}/`
-
-  //         try {
-  //           const folderExists = await FileSystem.getInfoAsync(oldFolderPath)
-  //           if (folderExists.exists) {
-  //             // Rename the folder
-  //             await FileSystem.moveAsync({
-  //               from: oldFolderPath,
-  //               to: newFolderPath,
-  //             })
-
-  //             // CRITICAL: Update folder mapping to maintain company ID association
-  //             const newMapping = { ...companyFolderMapping }
-
-  //             // Remove old mapping
-  //             delete newMapping[oldFolderName]
-
-  //             // Add new mapping with the SAME company ID
-  //             newMapping[newFolderName] = selectedCompanyId
-
-  //             await saveCompanyFolderMapping(newMapping)
-
-  //             console.log(`[RENAME] Successfully renamed folder from ${oldFolderName} to ${newFolderName}`)
-  //             console.log(`[RENAME] Updated mapping: ${newFolderName} -> ${selectedCompanyId}`)
-  //           }
-  //         } catch (error) {
-  //           console.error("[RENAME] Error renaming company folder:", error)
-  //           Alert.alert(
-  //             "Warning",
-  //             "Company name updated but folder rename failed. Documents will still work correctly.",
-  //           )
-  //         }
-  //       }
-  //     }
-
   const deleteCompanyAndDocuments = async () => {
     if (!selectedCompanyId) return;
 
