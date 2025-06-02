@@ -1289,9 +1289,7 @@ export default function ScanScreen() {
             {!showLastScannedInFrame && !isProcessing && (
               <View style={styles.guideTextContainer}>
                 <Text style={styles.guideText}>
-                  {scannedDocuments.length === 0
-                    ? 'Position document within frame'
-                    : 'Position next document within frame'}
+                  Position document within frame
                 </Text>
               </View>
             )}

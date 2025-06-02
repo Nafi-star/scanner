@@ -8,7 +8,6 @@ interface CompanyActionSheetProps {
   documentCount: number
   animation: Animated.Value
   onClose: () => void
-  onRename: (companyId: number, companyName: string) => void
   onDelete: (companyId: number, companyName: string, documentCount: number) => void
 }
 
@@ -19,7 +18,6 @@ export default function CompanyActionSheet({
   documentCount,
   animation,
   onClose,
-  onRename,
   onDelete,
 }: CompanyActionSheetProps) {
   if (!visible || companyId === null) return null
@@ -40,18 +38,6 @@ export default function CompanyActionSheet({
           <Text style={styles.actionSheetTitle}>{companyName}</Text>
           <Text style={styles.actionSheetSubtitle}>{documentCount} document(s)</Text>
         </View>
-
-        <TouchableOpacity
-          style={styles.actionSheetItem}
-          onPress={() => {
-            onRename(companyId, companyName)
-            onClose()
-          }}
-        >
-          <Ionicons name="create-outline" size={22} color="#007AFF" />
-          <Text style={styles.actionSheetItemText}>Rename Company</Text>
-        </TouchableOpacity>
-
         <TouchableOpacity
           style={[styles.actionSheetItem, styles.actionSheetItemDanger]}
           onPress={() => {
@@ -60,7 +46,7 @@ export default function CompanyActionSheet({
           }}
         >
           <Ionicons name="trash-outline" size={22} color="#FF3B30" />
-          <Text style={[styles.actionSheetItemText, styles.actionSheetItemTextDanger]}>Delete Company & Documents</Text>
+          <Text style={[styles.actionSheetItemText, styles.actionSheetItemTextDanger]}>Delete Company & its Documents</Text>
         </TouchableOpacity>
 
         <TouchableOpacity style={styles.actionSheetCancelButton} onPress={onClose}>
