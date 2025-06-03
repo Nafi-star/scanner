@@ -39,7 +39,7 @@ export default function ActionSheet({
           {document && <Text style={styles.actionSheetTitle}>{document.title}</Text>}
         </View>
 
-        <TouchableOpacity
+        {/* <TouchableOpacity
           style={styles.actionSheetItem}
           onPress={() => {
             if (document) onRename(document)
@@ -47,7 +47,7 @@ export default function ActionSheet({
         >
           <Ionicons name="create-outline" size={22} color="#007AFF" />
           <Text style={styles.actionSheetItemText}>Rename</Text>
-        </TouchableOpacity>
+        </TouchableOpacity> */}
 
         <TouchableOpacity
           style={styles.actionSheetItem}
