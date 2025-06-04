@@ -125,7 +125,7 @@ export default function DocumentItem({
               )}
 
               <View style={styles.statusIndicators}>
-                <View style={styles.statusItem}>
+                {/* <View style={styles.statusItem}>
                   <MaterialCommunityIcons
                     name="database-outline"
                     size={16}
@@ -145,7 +145,12 @@ export default function DocumentItem({
                     size={16}
                     color={documentStatus.reported ? "#ccc" : "#ccc"}
                   />
-                </View>
+                </View> */}
+                <View style={styles.documentTitleRow}>
+                <Text style={{fontStyle:"italic"}} numberOfLines={1}>
+                {document.documentType}- {document.documentSubtype}
+                </Text>
+              </View>
               </View>
             </View>
           </View>

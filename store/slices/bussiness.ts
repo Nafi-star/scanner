@@ -61,7 +61,7 @@ export const fetchCompanies = createAsyncThunk(
       }
 
       const response = await axios.get<ApiResponse>(
-        `${BASE_URL}/users/get-businesses/`,
+        `${BASE_URL}/users/get-my-businesses/`,
         {
           headers: {
             Authorization: `Bearer ${token}`,
@@ -69,10 +69,10 @@ export const fetchCompanies = createAsyncThunk(
         }
       );
 
-      console.log('Business API response:', JSON.stringify(response.data));
+      console.log('Business API response:', JSON.stringify(response.data.data));
 
       // Return just the data array from the response
-      return response.data;
+      return response.data.data;
     } catch (error: unknown) {
       const axiosError = error as AxiosError;
       return thunkAPI.rejectWithValue(
