@@ -1,6 +1,6 @@
-'use client';
+"use client"
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from "react"
 import {
   View,
   Text,
@@ -9,7 +9,6 @@ import {
   FlatList,
   Image,
   SafeAreaView,
- 
   ActivityIndicator,
   Modal,
   Alert,
@@ -17,56 +16,53 @@ import {
   StyleSheet,
   Platform,
   PanResponder,
-} from 'react-native';
-import { StatusBar } from 'expo-status-bar';
-import { useCameraPermissions, CameraView } from 'expo-camera';
-import type { CameraType } from 'expo-camera';
-import { useRouter, useNavigation } from 'expo-router';
-import * as FileSystem from 'expo-file-system';
-import * as Print from 'expo-print';
-import * as ImageManipulator from 'expo-image-manipulator';
-import { Ionicons,MaterialCommunityIcons } from '@expo/vector-icons';
+} from "react-native"
+import { StatusBar } from "expo-status-bar"
+import { useCameraPermissions, CameraView } from "expo-camera"
+import type { CameraType } from "expo-camera"
+import { useRouter, useNavigation } from "expo-router"
+import * as FileSystem from "expo-file-system"
+import * as Print from "expo-print"
+import * as ImageManipulator from "expo-image-manipulator"
+import { Ionicons, MaterialCommunityIcons } from "@expo/vector-icons"
 
-import { useDispatch, useSelector } from 'react-redux';
-import type { RootState, AppDispatch } from '@/store/store';
-import type { DocumentData, DocumentCategory } from '@/types/scanner-types';
-import {
-  OtherDocumentType,
-  type DocumentMetadata,
-} from '@/types/scanner-types';
+import { useDispatch, useSelector } from "react-redux"
+import type { RootState, AppDispatch } from "@/store/store"
+import type { DocumentData, DocumentCategory } from "@/types/scanner-types"
+import { OtherDocumentType, type DocumentMetadata } from "@/types/scanner-types"
 import {
   fetchCompanies,
   selectCompany,
   fetchActiveTaxPeriods,
   selectTaxPeriod,
   clearTaxPeriods,
-} from '@/store/slices/bussiness';
-import AsyncStorage from '@react-native-async-storage/async-storage';
+} from "@/store/slices/bussiness"
+import AsyncStorage from "@react-native-async-storage/async-storage"
 
-const { width, height } = Dimensions.get('window');
+const { width, height } = Dimensions.get("window")
 
 // Define a type for scanned documents
 interface ScannedDocument {
-  id: string;
-  imageUri: string;
-  extractedText?: string;
-  showInfo?: boolean;
-  expandedText?: boolean;
-  parsedData?: DocumentData;
-  editedUri?: string;
+  id: string
+  imageUri: string
+  extractedText?: string
+  showInfo?: boolean
+  expandedText?: boolean
+  parsedData?: DocumentData
+  editedUri?: string
 }
 
 // Document types
 const DOCUMENT_TYPES = {
-  purchase: ['Invoice', 'Bill', 'General', 'WH1', 'WH2'],
-  sale: ['Invoice', 'Bill', 'General', 'GV1', 'GV2'],
+  purchase: ["Invoice", "Bill", "General", "WH1", "WH2"],
+  sale: ["Invoice", "Bill", "General", "GV1", "GV2"],
   other: Object.values(OtherDocumentType),
-};
+}
 
 export default function ScanScreen() {
-  const router = useRouter();
-  const navigation = useNavigation();
-  const dispatch = useDispatch<AppDispatch>();
+  const router = useRouter()
+  const navigation = useNavigation()
+  const dispatch = useDispatch<AppDispatch>()
 
   // Get companies from Redux store
   const {
@@ -75,342 +71,536 @@ export default function ScanScreen() {
     activeTaxPeriods = [],
     selectedTaxPeriod: reduxSelectedTaxPeriod,
     loading: companiesLoading = false,
-  } = useSelector((state: RootState) => state.bussiness);
+  } = useSelector((state: RootState) => state.bussiness)
 
   // State for selection flow
-  const [step, setStep] = useState<
-    'company' | 'document' | 'taxPeriod' | 'scan'
-  >('company');
-  const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
-  const [transactionType, setTransactionType] =
-    useState<DocumentCategory>('purchase');
-  const [documentSubtype, setDocumentSubtype] = useState<string | null>(null);
-  const [selectedTaxPeriod, setSelectedTaxPeriod] = useState<number | null>(
-    null
-  );
+  const [step, setStep] = useState<"company" | "document" | "taxPeriod" | "scan">("company")
+  const [selectedCompany, setSelectedCompany] = useState<string | null>(null)
+  const [transactionType, setTransactionType] = useState<DocumentCategory>("purchase")
+  const [documentSubtype, setDocumentSubtype] = useState<string | null>(null)
+  const [selectedTaxPeriod, setSelectedTaxPeriod] = useState<number | null>(null)
 
-  const [permission, requestPermission] = useCameraPermissions();
-  const [cameraType, setCameraType] = useState<CameraType>('back');
-  const [isScanning, setIsScanning] = useState(false);
-  const [isProcessing, setIsProcessing] = useState(false);
-  const [cropMode, setCropMode] = useState(false);
+  const [permission, requestPermission] = useCameraPermissions()
+  const [cameraType, setCameraType] = useState<CameraType>("back")
+  const [isScanning, setIsScanning] = useState(false)
+  const [isProcessing, setIsProcessing] = useState(false)
+  const [cropMode, setCropMode] = useState(false)
 
-  // Fixed crop box initialization and state management
-  const [cropBox, setCropBox] = useState({
-    x: 50,
-    y: 100,
-    width: width - 100, // Make it more reasonable relative to screen
-    height: 200,
-  });
+  // Enhanced cropping state
+  const [cropModalVisible, setCropModalVisible] = useState(false)
+  const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null)
 
-  // Store image dimensions for proper scaling
-  const [imageDimensions, setImageDimensions] = useState<{
-    width: number;
-    height: number;
-  } | null>(null);
+  // Professional Crop Interface Component
+  const CropModal = ({ visible, imageUri, onApply, onCancel }: any) => {
+    const [localImageDimensions, setLocalImageDimensions] = useState<{ width: number; height: number } | null>(null)
+    const [imageScale, setImageScale] = useState(1)
+    const [imagePosition, setImagePosition] = useState({ x: 0, y: 0 })
+    const [cropArea, setCropArea] = useState({ x: 50, y: 50, width: 200, height: 200 })
+    const [isDragging, setIsDragging] = useState(false)
+    const [dragType, setDragType] = useState<string | null>(null)
 
-  const cropBoxRef = useRef(cropBox);
+    const cropContainerHeight = height * 0.75
+    const cropContainerWidth = width
 
-  useEffect(() => {
-    cropBoxRef.current = cropBox;
-  }, [cropBox]);
+    // Initialize image and crop area
+    useEffect(() => {
+      if (imageUri && visible) {
+        Image.getSize(
+          imageUri,
+          (imgWidth, imgHeight) => {
+            setLocalImageDimensions({ width: imgWidth, height: imgHeight })
 
-  // Fixed corner responder with proper bounds checking
-  const createCornerResponder = (corner: string) =>
-    PanResponder.create({
-      onStartShouldSetPanResponder: () => true,
+            // Calculate scale to fit image in container
+            const scaleX = cropContainerWidth / imgWidth
+            const scaleY = cropContainerHeight / imgHeight
+            const scale = Math.min(scaleX, scaleY, 1)
+            setImageScale(scale)
+
+            // Center the image
+            const scaledWidth = imgWidth * scale
+            const scaledHeight = imgHeight * scale
+            const centerX = (cropContainerWidth - scaledWidth) / 2
+            const centerY = (cropContainerHeight - scaledHeight) / 2
+            setImagePosition({ x: centerX, y: centerY })
+
+            // Set initial crop area (80% of image, centered)
+            const cropWidth = scaledWidth * 0.8
+            const cropHeight = scaledHeight * 0.6
+            const cropX = centerX + (scaledWidth - cropWidth) / 2
+            const cropY = centerY + (scaledHeight - cropHeight) / 2
+
+            setCropArea({
+              x: cropX,
+              y: cropY,
+              width: cropWidth,
+              height: cropHeight,
+            })
+          },
+          (error) => {
+            console.error("Error getting image size:", error)
+          },
+        )
+      }
+    }, [imageUri, visible])
+
+    // Image pan responder (for moving the image)
+    const imagePanResponder = PanResponder.create({
+      onStartShouldSetPanResponder: (evt, gestureState) => {
+        // Only handle if not dragging crop area
+        return !isDragging
+      },
+      onMoveShouldSetPanResponder: () => !isDragging,
       onPanResponderGrant: () => {
-        cropBoxRef.current = cropBox;
+        setIsDragging(true)
+        setDragType("image")
       },
       onPanResponderMove: (_, gesture) => {
-        const box = cropBoxRef.current;
-        const newBox = { ...box };
-
-        const minSize = 50; // Minimum crop size
-        const maxWidth = width - 40; // Account for padding
-        const maxHeight = height * 0.7; // Preview area height
-
-        switch (corner) {
-          case 'topLeft':
-            newBox.x = Math.max(
-              20,
-              Math.min(box.x + gesture.dx, box.x + box.width - minSize)
-            );
-            newBox.y = Math.max(
-              20,
-              Math.min(box.y + gesture.dy, box.y + box.height - minSize)
-            );
-            newBox.width = box.width - (newBox.x - box.x);
-            newBox.height = box.height - (newBox.y - box.y);
-            break;
-          case 'topRight':
-            newBox.y = Math.max(
-              20,
-              Math.min(box.y + gesture.dy, box.y + box.height - minSize)
-            );
-            newBox.width = Math.max(
-              minSize,
-              Math.min(maxWidth - box.x, box.width + gesture.dx)
-            );
-            newBox.height = box.height - (newBox.y - box.y);
-            break;
-          case 'bottomLeft':
-            newBox.x = Math.max(
-              20,
-              Math.min(box.x + gesture.dx, box.x + box.width - minSize)
-            );
-            newBox.width = box.width - (newBox.x - box.x);
-            newBox.height = Math.max(
-              minSize,
-              Math.min(maxHeight - box.y, box.height + gesture.dy)
-            );
-            break;
-          case 'bottomRight':
-            newBox.width = Math.max(
-              minSize,
-              Math.min(maxWidth - box.x, box.width + gesture.dx)
-            );
-            newBox.height = Math.max(
-              minSize,
-              Math.min(maxHeight - box.y, box.height + gesture.dy)
-            );
-            break;
+        if (dragType === "image") {
+          setImagePosition((prev) => ({
+            x: prev.x + gesture.dx,
+            y: prev.y + gesture.dy,
+          }))
         }
-
-        // Ensure the crop box stays within bounds
-        if (newBox.x + newBox.width > maxWidth) {
-          newBox.width = maxWidth - newBox.x;
-        }
-        if (newBox.y + newBox.height > maxHeight) {
-          newBox.height = maxHeight - newBox.y;
-        }
-
-        setCropBox(newBox);
       },
-    });
+      onPanResponderRelease: () => {
+        setIsDragging(false)
+        setDragType(null)
+      },
+    })
 
-  const responders = {
-    topLeft: createCornerResponder('topLeft'),
-    topRight: createCornerResponder('topRight'),
-    bottomLeft: createCornerResponder('bottomLeft'),
-    bottomRight: createCornerResponder('bottomRight'),
-  };
+    // Crop area center pan responder (for moving the crop area)
+    const cropCenterPanResponder = PanResponder.create({
+      onStartShouldSetPanResponder: () => true,
+      onMoveShouldSetPanResponder: () => true,
+      onPanResponderGrant: () => {
+        setIsDragging(true)
+        setDragType("cropCenter")
+      },
+      onPanResponderMove: (_, gesture) => {
+        if (dragType === "cropCenter") {
+          setCropArea((prev) => {
+            const newX = Math.max(0, Math.min(cropContainerWidth - prev.width, prev.x + gesture.dx))
+            const newY = Math.max(0, Math.min(cropContainerHeight - prev.height, prev.y + gesture.dy))
+            return { ...prev, x: newX, y: newY }
+          })
+        }
+      },
+      onPanResponderRelease: () => {
+        setIsDragging(false)
+        setDragType(null)
+      },
+    })
 
-  // Fixed crop application with proper coordinate transformation
-  const applyDraggableCrop = async () => {
-    if (!selectedPreviewImage || !imageDimensions) return;
-    setIsProcessing(true);
-
-    try {
-      const docIndex = scannedDocuments.findIndex(
-        (doc) =>
-          doc.imageUri === selectedPreviewImage ||
-          doc.editedUri === selectedPreviewImage
-      );
-
-      const doc = scannedDocuments[docIndex];
-      const sourceUri = doc.editedUri || doc.imageUri;
-
-      // Get the actual preview container dimensions
-      const previewContainerWidth = width;
-      const previewContainerHeight = height * 0.7;
-
-      // Calculate the actual displayed image dimensions within the preview container
-      const imageAspectRatio = imageDimensions.width / imageDimensions.height;
-      const containerAspectRatio =
-        previewContainerWidth / previewContainerHeight;
-
-      let displayedImageWidth: number;
-      let displayedImageHeight: number;
-      let imageOffsetX = 0;
-      let imageOffsetY = 0;
-
-      if (imageAspectRatio > containerAspectRatio) {
-        // Image is wider - fit to width
-        displayedImageWidth = previewContainerWidth;
-        displayedImageHeight = previewContainerWidth / imageAspectRatio;
-        imageOffsetY = (previewContainerHeight - displayedImageHeight) / 2;
-      } else {
-        // Image is taller - fit to height
-        displayedImageHeight = previewContainerHeight;
-        displayedImageWidth = previewContainerHeight * imageAspectRatio;
-        imageOffsetX = (previewContainerWidth - displayedImageWidth) / 2;
-      }
-
-      // Adjust crop coordinates relative to the displayed image
-      const adjustedCropX = Math.max(0, cropBox.x - imageOffsetX);
-      const adjustedCropY = Math.max(0, cropBox.y - imageOffsetY);
-      const adjustedCropWidth = Math.min(
-        cropBox.width,
-        displayedImageWidth - adjustedCropX
-      );
-      const adjustedCropHeight = Math.min(
-        cropBox.height,
-        displayedImageHeight - adjustedCropY
-      );
-
-      // Calculate scale factors from displayed image to actual image
-      const scaleX = imageDimensions.width / displayedImageWidth;
-      const scaleY = imageDimensions.height / displayedImageHeight;
-
-      // Apply scaling to get actual crop coordinates
-      const actualCropX = adjustedCropX * scaleX;
-      const actualCropY = adjustedCropY * scaleY;
-      const actualCropWidth = adjustedCropWidth * scaleX;
-      const actualCropHeight = adjustedCropHeight * scaleY;
-
-      // Ensure crop coordinates are within image bounds
-      const finalCropX = Math.max(
-        0,
-        Math.min(actualCropX, imageDimensions.width)
-      );
-      const finalCropY = Math.max(
-        0,
-        Math.min(actualCropY, imageDimensions.height)
-      );
-      const finalCropWidth = Math.min(
-        actualCropWidth,
-        imageDimensions.width - finalCropX
-      );
-      const finalCropHeight = Math.min(
-        actualCropHeight,
-        imageDimensions.height - finalCropY
-      );
-
-      console.log('Crop Debug Info:', {
-        originalImage: imageDimensions,
-        previewContainer: {
-          width: previewContainerWidth,
-          height: previewContainerHeight,
+    // Create edge and corner pan responders
+    const createResizePanResponder = (type: string) =>
+      PanResponder.create({
+        onStartShouldSetPanResponder: () => true,
+        onMoveShouldSetPanResponder: () => true,
+        onPanResponderGrant: () => {
+          setIsDragging(true)
+          setDragType(type)
         },
-        displayedImage: {
-          width: displayedImageWidth,
-          height: displayedImageHeight,
-        },
-        offset: { x: imageOffsetX, y: imageOffsetY },
-        cropBox: cropBox,
-        adjustedCrop: {
-          x: adjustedCropX,
-          y: adjustedCropY,
-          width: adjustedCropWidth,
-          height: adjustedCropHeight,
-        },
-        scale: { x: scaleX, y: scaleY },
-        finalCrop: {
-          x: finalCropX,
-          y: finalCropY,
-          width: finalCropWidth,
-          height: finalCropHeight,
-        },
-      });
+        onPanResponderMove: (_, gesture) => {
+          if (dragType === type) {
+            setCropArea((prev) => {
+              const minSize = 50
+              let newArea = { ...prev }
 
-      const result = await ImageManipulator.manipulateAsync(
-        sourceUri,
-        [
-          {
-            crop: {
-              originX: finalCropX,
-              originY: finalCropY,
-              width: finalCropWidth,
-              height: finalCropHeight,
+              switch (type) {
+                case "topLeft":
+                  const newTLX = Math.max(0, Math.min(prev.x + prev.width - minSize, prev.x + gesture.dx))
+                  const newTLY = Math.max(0, Math.min(prev.y + prev.height - minSize, prev.y + gesture.dy))
+                  newArea = {
+                    x: newTLX,
+                    y: newTLY,
+                    width: prev.width - (newTLX - prev.x),
+                    height: prev.height - (newTLY - prev.y),
+                  }
+                  break
+                case "topRight":
+                  const newTRY = Math.max(0, Math.min(prev.y + prev.height - minSize, prev.y + gesture.dy))
+                  newArea = {
+                    ...prev,
+                    y: newTRY,
+                    width: Math.max(minSize, Math.min(cropContainerWidth - prev.x, prev.width + gesture.dx)),
+                    height: prev.height - (newTRY - prev.y),
+                  }
+                  break
+                case "bottomLeft":
+                  const newBLX = Math.max(0, Math.min(prev.x + prev.width - minSize, prev.x + gesture.dx))
+                  newArea = {
+                    ...prev,
+                    x: newBLX,
+                    width: prev.width - (newBLX - prev.x),
+                    height: Math.max(minSize, Math.min(cropContainerHeight - prev.y, prev.height + gesture.dy)),
+                  }
+                  break
+                case "bottomRight":
+                  newArea = {
+                    ...prev,
+                    width: Math.max(minSize, Math.min(cropContainerWidth - prev.x, prev.width + gesture.dx)),
+                    height: Math.max(minSize, Math.min(cropContainerHeight - prev.y, prev.height + gesture.dy)),
+                  }
+                  break
+                case "topEdge":
+                  const newTopY = Math.max(0, Math.min(prev.y + prev.height - minSize, prev.y + gesture.dy))
+                  newArea = {
+                    ...prev,
+                    y: newTopY,
+                    height: prev.height - (newTopY - prev.y),
+                  }
+                  break
+                case "bottomEdge":
+                  newArea = {
+                    ...prev,
+                    height: Math.max(minSize, Math.min(cropContainerHeight - prev.y, prev.height + gesture.dy)),
+                  }
+                  break
+                case "leftEdge":
+                  const newLeftX = Math.max(0, Math.min(prev.x + prev.width - minSize, prev.x + gesture.dx))
+                  newArea = {
+                    ...prev,
+                    x: newLeftX,
+                    width: prev.width - (newLeftX - prev.x),
+                  }
+                  break
+                case "rightEdge":
+                  newArea = {
+                    ...prev,
+                    width: Math.max(minSize, Math.min(cropContainerWidth - prev.x, prev.width + gesture.dx)),
+                  }
+                  break
+              }
+
+              // Ensure crop area stays within bounds
+              if (newArea.x + newArea.width > cropContainerWidth) {
+                newArea.width = cropContainerWidth - newArea.x
+              }
+              if (newArea.y + newArea.height > cropContainerHeight) {
+                newArea.height = cropContainerHeight - newArea.y
+              }
+
+              return newArea
+            })
+          }
+        },
+        onPanResponderRelease: () => {
+          setIsDragging(false)
+          setDragType(null)
+        },
+      })
+
+    const handleApplyCrop = async () => {
+      if (!localImageDimensions || !imageUri) return
+
+      try {
+        // Don't show any overlay, just process in background
+        const scaleToOriginal = 1 / imageScale
+
+        // Crop coordinates relative to the image position
+        const relativeX = Math.max(0, (cropArea.x - imagePosition.x) * scaleToOriginal)
+        const relativeY = Math.max(0, (cropArea.y - imagePosition.y) * scaleToOriginal)
+        const relativeWidth = cropArea.width * scaleToOriginal
+        const relativeHeight = cropArea.height * scaleToOriginal
+
+        // Ensure coordinates are within image bounds
+        const finalX = Math.max(0, Math.min(relativeX, localImageDimensions.width))
+        const finalY = Math.max(0, Math.min(relativeY, localImageDimensions.height))
+        const finalWidth = Math.min(relativeWidth, localImageDimensions.width - finalX)
+        const finalHeight = Math.min(relativeHeight, localImageDimensions.height - finalY)
+
+        const result = await ImageManipulator.manipulateAsync(
+          imageUri,
+          [
+            {
+              crop: {
+                originX: finalX,
+                originY: finalY,
+                width: finalWidth,
+                height: finalHeight,
+              },
             },
-          },
-        ],
-        { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG }
-      );
+          ],
+          { compress: 0.9, format: ImageManipulator.SaveFormat.JPEG },
+        )
 
-      const updated = [...scannedDocuments];
-      updated[docIndex].editedUri = result.uri;
-      setScannedDocuments(updated);
-      setSelectedPreviewImage(result.uri);
-
-      // Reset crop mode and update image dimensions for the new cropped image
-      setCropMode(false);
-      setImageDimensions(null); // Will be recalculated when image loads
-    } catch (err) {
-      console.error('Crop error:', err);
-      Alert.alert('Crop Error', 'Failed to crop image. Please try again.');
-    } finally {
-      setIsProcessing(false);
+        onApply(result.uri)
+      } catch (error) {
+        console.error("Crop error:", error)
+        Alert.alert("Crop Error", "Failed to crop image. Please try again.")
+      }
     }
-  };
 
-  const [isSaving, setIsSaving] = useState(false);
-  const [scannedDocuments, setScannedDocuments] = useState<ScannedDocument[]>(
-    []
-  );
-  const [previewVisible, setPreviewVisible] = useState(false);
-  const [selectedPreviewImage, setSelectedPreviewImage] = useState<
-    string | null
-  >(null);
-  const [showLastScannedInFrame, setShowLastScannedInFrame] = useState(false);
-  const [lastScannedImage, setLastScannedImage] = useState<string | null>(null);
+    if (!visible) return null
 
-  const cameraRef = useRef<any>(null);
+    return (
+      <Modal visible={visible} transparent animationType="fade">
+        <View style={styles.cropModalContainer}>
+          {/* Header */}
+          <SafeAreaView style={styles.cropModalHeader}>
+            <TouchableOpacity onPress={onCancel} style={styles.cropModalButton}>
+              <Text style={styles.cropModalButtonText}>Cancel</Text>
+            </TouchableOpacity>
+            <Text style={styles.cropModalTitle}>Move and Scale</Text>
+            <TouchableOpacity onPress={handleApplyCrop} style={styles.cropModalButton} disabled={isProcessing}>
+              <Text style={[styles.cropModalButtonText, styles.cropModalApplyText]}>
+                {isProcessing ? "Applying..." : "Apply"}
+              </Text>
+            </TouchableOpacity>
+          </SafeAreaView>
+
+          {/* Crop Container */}
+          <View style={[styles.cropContainer, { height: cropContainerHeight }]}>
+            {/* Background Image - Always visible */}
+            {imageUri && localImageDimensions && (
+              <Image
+                source={{ uri: imageUri }}
+                style={[
+                  styles.backgroundImage,
+                  {
+                    width: cropContainerWidth,
+                    height: cropContainerHeight,
+                  },
+                ]}
+                resizeMode="contain"
+              />
+            )}
+
+            {/* Positioned Image Layer for cropping calculations */}
+            {imageUri && localImageDimensions && (
+              <View
+                style={[
+                  styles.positionedImageLayer,
+                  {
+                    transform: [
+                      { translateX: imagePosition.x },
+                      { translateY: imagePosition.y },
+                      { scale: imageScale },
+                    ],
+                  },
+                ]}
+                {...imagePanResponder.panHandlers}
+              >
+                <Image
+                  source={{ uri: imageUri }}
+                  style={{
+                    width: localImageDimensions.width,
+                    height: localImageDimensions.height,
+                  }}
+                  resizeMode="contain"
+                />
+              </View>
+            )}
+
+            {/* Overlay with crop area cutout */}
+            <View style={styles.cropOverlayContainer}>
+              {/* Top overlay */}
+              <View
+                style={[
+                  styles.overlaySection,
+                  {
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    height: cropArea.y,
+                  },
+                ]}
+              />
+
+              {/* Left overlay */}
+              <View
+                style={[
+                  styles.overlaySection,
+                  {
+                    top: cropArea.y,
+                    left: 0,
+                    width: cropArea.x,
+                    height: cropArea.height,
+                  },
+                ]}
+              />
+
+              {/* Right overlay */}
+              <View
+                style={[
+                  styles.overlaySection,
+                  {
+                    top: cropArea.y,
+                    left: cropArea.x + cropArea.width,
+                    right: 0,
+                    height: cropArea.height,
+                  },
+                ]}
+              />
+
+              {/* Bottom overlay */}
+              <View
+                style={[
+                  styles.overlaySection,
+                  {
+                    top: cropArea.y + cropArea.height,
+                    left: 0,
+                    right: 0,
+                    bottom: 0,
+                  },
+                ]}
+              />
+            </View>
+
+            {/* Crop Area Controls */}
+            <View
+              style={[
+                styles.cropAreaBox,
+                {
+                  left: cropArea.x,
+                  top: cropArea.y,
+                  width: cropArea.width,
+                  height: cropArea.height,
+                },
+              ]}
+            >
+              {/* Grid Lines */}
+              <View style={styles.gridOverlay}>
+                <View style={[styles.gridLine, styles.gridVertical, { left: "33.33%" }]} />
+                <View style={[styles.gridLine, styles.gridVertical, { left: "66.66%" }]} />
+                <View style={[styles.gridLine, styles.gridHorizontal, { top: "33.33%" }]} />
+                <View style={[styles.gridLine, styles.gridHorizontal, { top: "66.66%" }]} />
+              </View>
+
+              {/* Center drag area */}
+              <View style={styles.cropCenterArea} {...cropCenterPanResponder.panHandlers} />
+
+              {/* Corner Handles */}
+              <View
+                style={[styles.cornerHandle, styles.topLeft]}
+                {...createResizePanResponder("topLeft").panHandlers}
+              />
+              <View
+                style={[styles.cornerHandle, styles.topRight]}
+                {...createResizePanResponder("topRight").panHandlers}
+              />
+              <View
+                style={[styles.cornerHandle, styles.bottomLeft]}
+                {...createResizePanResponder("bottomLeft").panHandlers}
+              />
+              <View
+                style={[styles.cornerHandle, styles.bottomRight]}
+                {...createResizePanResponder("bottomRight").panHandlers}
+              />
+
+              {/* Edge Handles */}
+              <View style={[styles.edgeHandle, styles.topEdge]} {...createResizePanResponder("topEdge").panHandlers} />
+              <View
+                style={[styles.edgeHandle, styles.bottomEdge]}
+                {...createResizePanResponder("bottomEdge").panHandlers}
+              />
+              <View
+                style={[styles.edgeHandle, styles.leftEdge]}
+                {...createResizePanResponder("leftEdge").panHandlers}
+              />
+              <View
+                style={[styles.edgeHandle, styles.rightEdge]}
+                {...createResizePanResponder("rightEdge").panHandlers}
+              />
+
+              {/* Border */}
+              <View style={styles.cropBorder} />
+            </View>
+          </View>
+        </View>
+      </Modal>
+    )
+  }
+
+  // Function to open native-like crop interface
+  const openCropInterface = () => {
+    if (!selectedPreviewImage) return
+    setCropModalVisible(true)
+  }
+
+  const handleCropApply = (croppedUri: string) => {
+    const docIndex = scannedDocuments.findIndex(
+      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+    )
+
+    if (docIndex !== -1) {
+      const updated = [...scannedDocuments]
+      updated[docIndex].editedUri = croppedUri
+      setScannedDocuments(updated)
+      setSelectedPreviewImage(croppedUri)
+    }
+
+    setCropModalVisible(false)
+    setImageDimensions(null) // Reset to recalculate
+  }
+
+  const handleCropCancel = () => {
+    setCropModalVisible(false)
+  }
+
+  const [isSaving, setIsSaving] = useState(false)
+  const [scannedDocuments, setScannedDocuments] = useState<ScannedDocument[]>([])
+  const [previewVisible, setPreviewVisible] = useState(false)
+  const [selectedPreviewImage, setSelectedPreviewImage] = useState<string | null>(null)
+  const [showLastScannedInFrame, setShowLastScannedInFrame] = useState(false)
+  const [lastScannedImage, setLastScannedImage] = useState<string | null>(null)
+
+  const cameraRef = useRef<any>(null)
 
   // Reset everything when the component mounts
   useEffect(() => {
-    const unsubscribe = navigation.addListener('focus', () => {
-      resetScan();
-    });
-    return unsubscribe;
-  }, [navigation]);
+    const unsubscribe = navigation.addListener("focus", () => {
+      resetScan()
+    })
+    return unsubscribe
+  }, [navigation])
 
   // Fetch companies when component mounts
   useEffect(() => {
-    dispatch(fetchCompanies());
-  }, [dispatch]);
+    dispatch(fetchCompanies())
+  }, [dispatch])
 
   // Hide tab bar when this screen is focused
   useEffect(() => {
     navigation.setOptions({
       headerShown: false,
-      tabBarStyle: { display: 'none' },
-    });
+      tabBarStyle: { display: "none" },
+    })
 
     return () => {
       navigation.setOptions({
         headerShown: true,
         tabBarStyle: {
-          display: 'flex',
-          backgroundColor: '#fff',
+          display: "flex",
+          backgroundColor: "#fff",
           borderTopWidth: 1,
-          borderTopColor: '#f5f5f5',
+          borderTopColor: "#f5f5f5",
         },
-      });
-    };
-  }, [navigation]);
+      })
+    }
+  }, [navigation])
 
   // Fetch tax periods when a company is selected and document type is "other"
   useEffect(() => {
-    if (
-      selectedCompany &&
-      transactionType === 'other' &&
-      step === 'document' &&
-      documentSubtype
-    ) {
-      const companyId = Number.parseInt(selectedCompany);
-      dispatch(fetchActiveTaxPeriods(companyId));
+    if (selectedCompany && transactionType === "other" && step === "document" && documentSubtype) {
+      const companyId = Number.parseInt(selectedCompany)
+      dispatch(fetchActiveTaxPeriods(companyId))
     }
-  }, [selectedCompany, transactionType, step, documentSubtype, dispatch]);
+  }, [selectedCompany, transactionType, step, documentSubtype, dispatch])
 
   // Handle camera reinitialization after scanning
   useEffect(() => {
-    if (
-      !showLastScannedInFrame &&
-      lastScannedImage === null &&
-      scannedDocuments.length > 0
-    ) {
+    if (!showLastScannedInFrame && lastScannedImage === null && scannedDocuments.length > 0) {
       const timer = setTimeout(() => {
         if (cameraRef.current) {
-          setCameraType((prev) => prev);
-          setTimeout(() => setCameraType((prev) => prev), 50);
+          setCameraType((prev) => prev)
+          setTimeout(() => setCameraType((prev) => prev), 50)
         }
-      }, 100);
+      }, 100)
 
-      return () => clearTimeout(timer);
+      return () => clearTimeout(timer)
     }
-  }, [showLastScannedInFrame, lastScannedImage, scannedDocuments.length]);
+  }, [showLastScannedInFrame, lastScannedImage, scannedDocuments.length])
 
   // Get image dimensions when preview image changes
   useEffect(() => {
@@ -418,180 +608,165 @@ export default function ScanScreen() {
       Image.getSize(
         selectedPreviewImage,
         (width, height) => {
-          setImageDimensions({ width, height });
-          // Reset crop box to a reasonable default when switching images
-          setCropBox({
-            x: 50,
-            y: 100,
-            width: Math.min(width - 100, 300),
-            height: Math.min(200, height - 200),
-          });
+          setImageDimensions({ width, height })
         },
         (error) => {
-          console.error('Error getting image size:', error);
-          setImageDimensions(null);
-        }
-      );
+          console.error("Error getting image size:", error)
+          setImageDimensions(null)
+        },
+      )
     }
-  }, [selectedPreviewImage]);
+  }, [selectedPreviewImage])
 
   const resetScan = () => {
-    setStep('company');
-    setSelectedCompany(null);
-    setTransactionType('purchase');
-    setDocumentSubtype(null);
-    setSelectedTaxPeriod(null);
-    setIsScanning(false);
-    setScannedDocuments([]);
-    setPreviewVisible(false);
-    setSelectedPreviewImage(null);
-    setIsProcessing(false);
-    setIsSaving(false);
-    setShowLastScannedInFrame(false);
-    setLastScannedImage(null);
-    setCropMode(false);
-    setImageDimensions(null);
-    dispatch(clearTaxPeriods());
-  };
+    setStep("company")
+    setSelectedCompany(null)
+    setTransactionType("purchase")
+    setDocumentSubtype(null)
+    setSelectedTaxPeriod(null)
+    setIsScanning(false)
+    setScannedDocuments([])
+    setPreviewVisible(false)
+    setSelectedPreviewImage(null)
+    setIsProcessing(false)
+    setIsSaving(false)
+    setShowLastScannedInFrame(false)
+    setLastScannedImage(null)
+    setCropMode(false)
+    setImageDimensions(null)
+    setCropModalVisible(false)
+    dispatch(clearTaxPeriods())
+  }
 
   // Handle company selection
   const handleCompanySelect = (companyId: number) => {
-    setSelectedCompany(String(companyId));
-    dispatch(selectCompany(companyId));
-  };
+    setSelectedCompany(String(companyId))
+    dispatch(selectCompany(companyId))
+  }
 
   // Handle document type selection
   const handleDocumentTypeSelect = (type: string) => {
-    setDocumentSubtype(type);
-  };
+    setDocumentSubtype(type)
+  }
 
   // Handle tax period selection
   const handleTaxPeriodSelect = (taxPeriodId: number) => {
-    setSelectedTaxPeriod(taxPeriodId);
-    dispatch(selectTaxPeriod(taxPeriodId));
-  };
+    setSelectedTaxPeriod(taxPeriodId)
+    dispatch(selectTaxPeriod(taxPeriodId))
+  }
 
   // Handle next step in the flow
   const handleNext = () => {
-    if (step === 'company' && selectedCompany) {
-      setStep('document');
-    } else if (step === 'document') {
-      if (transactionType === 'other') {
-        setDocumentSubtype('Other Document');
-        setStep('taxPeriod');
+    if (step === "company" && selectedCompany) {
+      setStep("document")
+    } else if (step === "document") {
+      if (transactionType === "other") {
+        setDocumentSubtype("Other Document")
+        setStep("taxPeriod")
         if (selectedCompany) {
-          const companyId = Number.parseInt(selectedCompany);
-          dispatch(fetchActiveTaxPeriods(companyId));
+          const companyId = Number.parseInt(selectedCompany)
+          dispatch(fetchActiveTaxPeriods(companyId))
         }
       } else if (documentSubtype && selectedCompany) {
-        setStep('scan');
-        setIsScanning(true);
+        setStep("scan")
+        setIsScanning(true)
       }
-    } else if (step === 'taxPeriod' && selectedTaxPeriod) {
-      setStep('scan');
-      setIsScanning(true);
+    } else if (step === "taxPeriod" && selectedTaxPeriod) {
+      setStep("scan")
+      setIsScanning(true)
     }
-  };
+  }
 
   // Take a picture with the camera
   const takePicture = async () => {
-    if (!cameraRef.current || showLastScannedInFrame) return;
+    if (!cameraRef.current || showLastScannedInFrame) return
 
     try {
-      setIsProcessing(true);
+      setIsProcessing(true)
 
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.9,
         exif: true,
-      });
+      })
 
       const newDocument: ScannedDocument = {
         id: Date.now().toString(),
         imageUri: photo.uri,
-      };
+      }
 
-      setScannedDocuments((prev) => [...prev, newDocument]);
-      setLastScannedImage(photo.uri);
-      setShowLastScannedInFrame(true);
-
-      setTimeout(() => {
-        setShowLastScannedInFrame(false);
-        setLastScannedImage(null);
-      }, 2000);
+      setScannedDocuments((prev) => [...prev, newDocument])
+      setLastScannedImage(photo.uri)
+      setShowLastScannedInFrame(true)
 
       setTimeout(() => {
-        setIsProcessing(false);
-      }, 500);
+        setShowLastScannedInFrame(false)
+        setLastScannedImage(null)
+      }, 2000)
+
+      setTimeout(() => {
+        setIsProcessing(false)
+      }, 500)
     } catch (error) {
-      console.error('Camera error:', error);
-      setIsProcessing(false);
+      console.error("Camera error:", error)
+      setIsProcessing(false)
     }
-  };
+  }
 
   // Save all documents to a PDF
   const saveDocumentsToPDF = async () => {
     if (scannedDocuments.length === 0 || !documentSubtype || !selectedCompany) {
-      return;
+      return
     }
 
     try {
-      setIsSaving(true);
+      setIsSaving(true)
 
-      const company = companies.find((c) => String(c.id) === selectedCompany);
-      console.log('WHILLLLLL SAVING',company)
-      let companyName = 'Unknown';
-      let companyId = undefined;
+      const company = companies.find((c) => String(c.id) === selectedCompany)
+      console.log("WHILLLLLL SAVING", company)
+      let companyName = "Unknown"
+      let companyId = undefined
 
       if (company) {
-        companyName = company.org_name.replace(/\s+/g, '_');
-        console.log('COOOM NAMEEE',companyName)
-        companyId = company.id;
-        console.log('COOOM ID',companyId)
-
+        companyName = company.org_name.replace(/\s+/g, "_")
+        console.log("COOOM NAMEEE", companyName)
+        companyId = company.id
+        console.log("COOOM ID", companyId)
       }
 
-
-      const timestamp = Date.now();
-      const documentDir = FileSystem.documentDirectory;
+      const timestamp = Date.now()
+      const documentDir = FileSystem.documentDirectory
       if (!documentDir) {
-        throw new Error('Document directory not available');
+        throw new Error("Document directory not available")
       }
 
-      const companyFolderPath = `${documentDir}${companyName}_documents/`;
+      const companyFolderPath = `${documentDir}${companyName}_documents/`
 
       try {
-        const folderInfo = await FileSystem.getInfoAsync(companyFolderPath);
+        const folderInfo = await FileSystem.getInfoAsync(companyFolderPath)
         if (!folderInfo.exists) {
-          await FileSystem.makeDirectoryAsync(companyFolderPath);
+          await FileSystem.makeDirectoryAsync(companyFolderPath)
         }
       } catch (error) {
-        console.log('Error creating company folder:', error);
+        console.log("Error creating company folder:", error)
       }
 
-      const filename = `${transactionType}_${documentSubtype}_${timestamp}.pdf`;
+      const filename = `${transactionType}_${documentSubtype}_${timestamp}.pdf`
 
-      let imagesHtml = '';
+      let imagesHtml = ""
 
       for (let i = 0; i < scannedDocuments.length; i++) {
         try {
-          const doc = scannedDocuments[i];
-          const imageUri = doc.editedUri || doc.imageUri;
+          const doc = scannedDocuments[i]
+          const imageUri = doc.editedUri || doc.imageUri
 
-          const processedImage = await ImageManipulator.manipulateAsync(
-            imageUri,
-            [],
-            {
-              compress: 0.8,
-              format: ImageManipulator.SaveFormat.JPEG,
-            }
-          );
+          const processedImage = await ImageManipulator.manipulateAsync(imageUri, [], {
+            compress: 0.8,
+            format: ImageManipulator.SaveFormat.JPEG,
+          })
 
-          const base64Image = await FileSystem.readAsStringAsync(
-            processedImage.uri,
-            {
-              encoding: FileSystem.EncodingType.Base64,
-            }
-          );
+          const base64Image = await FileSystem.readAsStringAsync(processedImage.uri, {
+            encoding: FileSystem.EncodingType.Base64,
+          })
 
           imagesHtml += `
             <div class="page">
@@ -599,9 +774,9 @@ export default function ScanScreen() {
                 <img src="data:image/jpeg;base64,${base64Image}" class="document-image" />
               </div>
             </div>
-          `;
+          `
         } catch (err) {
-          console.error(`Error processing image ${i + 1}:`, err);
+          console.error(`Error processing image ${i + 1}:`, err)
         }
       }
 
@@ -653,18 +828,18 @@ export default function ScanScreen() {
             ${imagesHtml}
           </body>
         </html>
-      `;
+      `
 
       const { uri } = await Print.printToFileAsync({
         html: htmlContent,
         base64: false,
-      });
+      })
 
-      const newUri = companyFolderPath + filename;
+      const newUri = companyFolderPath + filename
       await FileSystem.moveAsync({
         from: uri,
         to: newUri,
-      });
+      })
 
       const documentMetadata: DocumentMetadata = {
         name: `${documentSubtype} Document`,
@@ -673,166 +848,134 @@ export default function ScanScreen() {
         companyId: companyId,
         companyName: company?.org_name,
         file_url: newUri,
-      };
-      console.log('META DDDDDATEEE',documentMetadata)
-      if (transactionType === 'other' && selectedTaxPeriod) {
-        documentMetadata.tax_period = selectedTaxPeriod;
+      }
+      console.log("META DDDDDATEEE", documentMetadata)
+      if (transactionType === "other" && selectedTaxPeriod) {
+        documentMetadata.tax_period = selectedTaxPeriod
       }
 
       try {
-        const metadataKey = `document_metadata_${timestamp}`;
-        await AsyncStorage.setItem(
-          metadataKey,
-          JSON.stringify(documentMetadata)
-        );
+        const metadataKey = `document_metadata_${timestamp}`
+        await AsyncStorage.setItem(metadataKey, JSON.stringify(documentMetadata))
 
-        if (transactionType === 'other') {
+        if (transactionType === "other") {
           const uploadMetadata = {
             name: `file for ${documentSubtype}`,
             tax_period: selectedTaxPeriod,
             file_url: newUri,
-          };
+          }
 
-          await AsyncStorage.setItem(
-            `upload_metadata_${timestamp}`,
-            JSON.stringify(uploadMetadata)
-          );
+          await AsyncStorage.setItem(`upload_metadata_${timestamp}`, JSON.stringify(uploadMetadata))
         }
       } catch (metadataError) {
-        console.log('Error saving document metadata:', metadataError);
+        console.log("Error saving document metadata:", metadataError)
       }
 
-      router.push('/');
+      router.push("/")
     } catch (error) {
-      console.error('Error saving PDF:', error);
-      Alert.alert(
-        'Error',
-        'Failed to save document: ' +
-          (error instanceof Error ? error.message : String(error))
-      );
+      console.error("Error saving PDF:", error)
+      Alert.alert("Error", "Failed to save document: " + (error instanceof Error ? error.message : String(error)))
     } finally {
-      setIsSaving(false);
+      setIsSaving(false)
     }
-  };
+  }
 
   // Remove a document from the list
   const removeDocument = (id: string) => {
     setScannedDocuments((prev) => {
-      const newDocs = prev.filter((doc) => doc.id !== id);
+      const newDocs = prev.filter((doc) => doc.id !== id)
 
       if (
         selectedPreviewImage &&
         prev.find(
-          (doc) =>
-            doc.id === id &&
-            (doc.imageUri === selectedPreviewImage ||
-              doc.editedUri === selectedPreviewImage)
+          (doc) => doc.id === id && (doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage),
         )
       ) {
-        setPreviewVisible(false);
-        setSelectedPreviewImage(null);
+        setPreviewVisible(false)
+        setSelectedPreviewImage(null)
       }
 
       if (newDocs.length === 0) {
-        setPreviewVisible(false);
-        setSelectedPreviewImage(null);
+        setPreviewVisible(false)
+        setSelectedPreviewImage(null)
       }
 
-      return newDocs;
-    });
-  };
+      return newDocs
+    })
+  }
 
   // Rotate image in preview
   const rotateImageInPreview = async (degrees: number) => {
-    if (!selectedPreviewImage) return;
+    if (!selectedPreviewImage) return
 
     try {
       const docIndex = scannedDocuments.findIndex(
-        (doc) =>
-          doc.imageUri === selectedPreviewImage ||
-          doc.editedUri === selectedPreviewImage
-      );
+        (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+      )
 
-      if (docIndex === -1) return;
+      if (docIndex === -1) return
 
-      const doc = scannedDocuments[docIndex];
-      const sourceUri = doc.editedUri || doc.imageUri;
+      const doc = scannedDocuments[docIndex]
+      const sourceUri = doc.editedUri || doc.imageUri
 
-      const result = await ImageManipulator.manipulateAsync(
-        sourceUri,
-        [{ rotate: degrees }],
-        {
-          compress: 0.9,
-          format: ImageManipulator.SaveFormat.JPEG,
-        }
-      );
+      const result = await ImageManipulator.manipulateAsync(sourceUri, [{ rotate: degrees }], {
+        compress: 0.9,
+        format: ImageManipulator.SaveFormat.JPEG,
+      })
 
-      const updatedDocs = [...scannedDocuments];
+      const updatedDocs = [...scannedDocuments]
       updatedDocs[docIndex] = {
         ...doc,
         editedUri: result.uri,
-      };
+      }
 
-      setScannedDocuments(updatedDocs);
-      setSelectedPreviewImage(result.uri);
+      setScannedDocuments(updatedDocs)
+      setSelectedPreviewImage(result.uri)
 
       // Reset image dimensions to trigger recalculation
-      setImageDimensions(null);
+      setImageDimensions(null)
     } catch (error) {
-      console.error('Error rotating image:', error);
+      console.error("Error rotating image:", error)
     }
-  };
+  }
 
   // Preview a document
   const previewDocument = (imageUri: string) => {
-    setSelectedPreviewImage(imageUri);
-    setPreviewVisible(true);
-    setCropMode(false); // Reset crop mode when opening preview
-  };
+    setSelectedPreviewImage(imageUri)
+    setPreviewVisible(true)
+    setCropMode(false) // Reset crop mode when opening preview
+  }
 
   // Camera Permission Check
-  if (!permission && step === 'scan') {
+  if (!permission && step === "scan") {
     return (
       <View style={styles.permissionContainer}>
         <ActivityIndicator size="large" color="#6366F1" />
         <Text style={styles.permissionText}>Loading camera...</Text>
       </View>
-    );
+    )
   }
 
-  if (!permission?.granted && step === 'scan') {
+  if (!permission?.granted && step === "scan") {
     return (
       <View style={styles.permissionContainer}>
         <Ionicons name="camera-outline" size={60} color="#6366F1" />
         <Text style={styles.permissionTitle}>Camera Access Required</Text>
-        <Text style={styles.permissionText}>
-          We need camera access to scan your documents
-        </Text>
-        <TouchableOpacity
-          style={styles.permissionButton}
-          onPress={requestPermission}
-        >
+        <Text style={styles.permissionText}>We need camera access to scan your documents</Text>
+        <TouchableOpacity style={styles.permissionButton} onPress={requestPermission}>
           <Text style={styles.permissionButtonText}>Grant Permission</Text>
         </TouchableOpacity>
       </View>
-    );
+    )
   }
 
   // Render company selection screen
-  if (step === 'company') {
+  if (step === "company") {
     return (
       <SafeAreaView style={styles.container}>
-        <StatusBar
-        style="dark" 
-        backgroundColor="#fff" 
-        translucent={false}
-        hidden={false}
-      />
+        <StatusBar style="dark" backgroundColor="#fff" translucent={false} hidden={false} />
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => router.back()}
-            style={styles.backButton}
-          >
+          <TouchableOpacity onPress={() => router.back()} style={styles.backButton}>
             <Ionicons name="arrow-back-outline" size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Select Company</Text>
@@ -850,11 +993,9 @@ export default function ScanScreen() {
             </View>
             <View style={styles.stepLine} />
             <View style={styles.stepDot}>
-              <Text style={styles.stepNumber}>
-                {transactionType === 'other' ? '3' : '3'}
-              </Text>
+              <Text style={styles.stepNumber}>{transactionType === "other" ? "3" : "3"}</Text>
             </View>
-            {transactionType === 'other' && (
+            {transactionType === "other" && (
               <>
                 <View style={styles.stepLine} />
                 <View style={styles.stepDot}>
@@ -864,46 +1005,27 @@ export default function ScanScreen() {
             )}
           </View>
 
-          <Text style={styles.subtitle}>
-            Select a company to scan documents for
-          </Text>
+          <Text style={styles.subtitle}>Select a company to scan documents for</Text>
 
           <FlatList
             data={companies}
             renderItem={({ item }) => (
               <TouchableOpacity
-                style={[
-                  styles.companyItem,
-                  selectedCompany === String(item.id) &&
-                    styles.companyItemSelected,
-                ]}
+                style={[styles.companyItem, selectedCompany === String(item.id) && styles.companyItemSelected]}
                 onPress={() => handleCompanySelect(item.id)}
                 activeOpacity={0.7}
               >
-                <View
-                  style={[
-                    styles.companyLogo,
-                    selectedCompany === String(item.id) &&
-                      styles.companyLogoSelected,
-                  ]}
-                >
+                <View style={[styles.companyLogo, selectedCompany === String(item.id) && styles.companyLogoSelected]}>
                   <Text
                     style={[
                       styles.companyLogoText,
-                      selectedCompany === String(item.id) &&
-                        styles.companyLogoTextSelected,
+                      selectedCompany === String(item.id) && styles.companyLogoTextSelected,
                     ]}
                   >
                     {item.org_name.substring(0, 2).toUpperCase()}
                   </Text>
                 </View>
-                <Text
-                  style={[
-                    styles.companyName,
-                    selectedCompany === String(item.id) &&
-                      styles.companyNameSelected,
-                  ]}
-                >
+                <Text style={[styles.companyName, selectedCompany === String(item.id) && styles.companyNameSelected]}>
                   {item.org_name}
                 </Text>
                 {selectedCompany === String(item.id) && (
@@ -933,10 +1055,7 @@ export default function ScanScreen() {
 
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[
-              styles.nextButton,
-              !selectedCompany && styles.nextButtonDisabled,
-            ]}
+            style={[styles.nextButton, !selectedCompany && styles.nextButtonDisabled]}
             onPress={handleNext}
             disabled={!selectedCompany}
             activeOpacity={0.8}
@@ -945,24 +1064,16 @@ export default function ScanScreen() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
-    );
+    )
   }
 
   // Render document type selection screen
-  if (step === 'document') {
+  if (step === "document") {
     return (
       <SafeAreaView style={styles.container}>
-  <StatusBar
-        style="dark" 
-        backgroundColor="#fff" 
-        translucent={false}
-        hidden={false}
-      />
+        <StatusBar style="dark" backgroundColor="#fff" translucent={false} hidden={false} />
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => setStep('company')}
-            style={styles.backButton}
-          >
+          <TouchableOpacity onPress={() => setStep("company")} style={styles.backButton}>
             <Ionicons name="arrow-back-outline" size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Select Document Type</Text>
@@ -972,7 +1083,7 @@ export default function ScanScreen() {
         <View style={styles.content}>
           <View style={styles.stepIndicator}>
             <View style={[styles.stepDot, styles.stepCompleted]}>
-            <Ionicons name="checkmark-circle" size={14} color="#fff" />
+              <Ionicons name="checkmark-circle" size={14} color="#fff" />
             </View>
             <View style={[styles.stepLine, styles.stepLineActive]} />
             <View style={[styles.stepDot, styles.stepActive]}>
@@ -980,11 +1091,9 @@ export default function ScanScreen() {
             </View>
             <View style={styles.stepLine} />
             <View style={styles.stepDot}>
-              <Text style={styles.stepNumber}>
-                {transactionType === 'other' ? '3' : '3'}
-              </Text>
+              <Text style={styles.stepNumber}>{transactionType === "other" ? "3" : "3"}</Text>
             </View>
-            {transactionType === 'other' && (
+            {transactionType === "other" && (
               <>
                 <View style={styles.stepLine} />
                 <View style={styles.stepDot}>
@@ -998,88 +1107,39 @@ export default function ScanScreen() {
 
           <View style={styles.radioContainer}>
             <TouchableOpacity
-              style={[
-                styles.radioOption,
-                transactionType === 'purchase' && styles.radioSelected,
-              ]}
-              onPress={() => setTransactionType('purchase')}
+              style={[styles.radioOption, transactionType === "purchase" && styles.radioSelected]}
+              onPress={() => setTransactionType("purchase")}
             >
-              <View
-                style={[
-                  styles.radioButton,
-                  transactionType === 'purchase' && styles.radioButtonSelected,
-                ]}
-              >
-                {transactionType === 'purchase' && (
-                  <View style={styles.radioButtonInner} />
-                )}
+              <View style={[styles.radioButton, transactionType === "purchase" && styles.radioButtonSelected]}>
+                {transactionType === "purchase" && <View style={styles.radioButtonInner} />}
               </View>
-              <Text
-                style={[
-                  styles.radioText,
-                  transactionType === 'purchase' && styles.radioTextSelected,
-                ]}
-              >
+              <Text style={[styles.radioText, transactionType === "purchase" && styles.radioTextSelected]}>
                 Purchase
               </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[
-                styles.radioOption,
-                transactionType === 'sale' && styles.radioSelected,
-              ]}
-              onPress={() => setTransactionType('sale')}
+              style={[styles.radioOption, transactionType === "sale" && styles.radioSelected]}
+              onPress={() => setTransactionType("sale")}
             >
-              <View
-                style={[
-                  styles.radioButton,
-                  transactionType === 'sale' && styles.radioButtonSelected,
-                ]}
-              >
-                {transactionType === 'sale' && (
-                  <View style={styles.radioButtonInner} />
-                )}
+              <View style={[styles.radioButton, transactionType === "sale" && styles.radioButtonSelected]}>
+                {transactionType === "sale" && <View style={styles.radioButtonInner} />}
               </View>
-              <Text
-                style={[
-                  styles.radioText,
-                  transactionType === 'sale' && styles.radioTextSelected,
-                ]}
-              >
-                Sale
-              </Text>
+              <Text style={[styles.radioText, transactionType === "sale" && styles.radioTextSelected]}>Sale</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[
-                styles.radioOption,
-                transactionType === 'other' && styles.radioSelected,
-              ]}
-              onPress={() => setTransactionType('other')}
+              style={[styles.radioOption, transactionType === "other" && styles.radioSelected]}
+              onPress={() => setTransactionType("other")}
             >
-              <View
-                style={[
-                  styles.radioButton,
-                  transactionType === 'other' && styles.radioButtonSelected,
-                ]}
-              >
-                {transactionType === 'other' && (
-                  <View style={styles.radioButtonInner} />
-                )}
+              <View style={[styles.radioButton, transactionType === "other" && styles.radioButtonSelected]}>
+                {transactionType === "other" && <View style={styles.radioButtonInner} />}
               </View>
-              <Text
-                style={[
-                  styles.radioText,
-                  transactionType === 'other' && styles.radioTextSelected,
-                ]}
-              >
-                Other
-              </Text>
+              <Text style={[styles.radioText, transactionType === "other" && styles.radioTextSelected]}>Other</Text>
             </TouchableOpacity>
           </View>
 
-          {transactionType !== 'other' && (
+          {transactionType !== "other" && (
             <ScrollView
               style={styles.subtypeScrollContainer}
               contentContainerStyle={styles.subtypeContainer}
@@ -1088,20 +1148,16 @@ export default function ScanScreen() {
               {DOCUMENT_TYPES[transactionType].map((type) => (
                 <TouchableOpacity
                   key={type}
-                  style={[
-                    styles.subtypeButton,
-                    documentSubtype === type && styles.subtypeButtonSelected,
-                  ]}
+                  style={[styles.subtypeButton, documentSubtype === type && styles.subtypeButtonSelected]}
                   onPress={() => handleDocumentTypeSelect(type)}
                 >
-                 
-                  <Ionicons name="document-text-outline" size={24} color={documentSubtype === type ? '#6366F1' : '#666'} style={styles.subtypeIcon} />
-                  <Text
-                    style={[
-                      styles.subtypeText,
-                      documentSubtype === type && styles.subtypeTextSelected,
-                    ]}
-                  >
+                  <Ionicons
+                    name="document-text-outline"
+                    size={24}
+                    color={documentSubtype === type ? "#6366F1" : "#666"}
+                    style={styles.subtypeIcon}
+                  />
+                  <Text style={[styles.subtypeText, documentSubtype === type && styles.subtypeTextSelected]}>
                     {type}
                   </Text>
                 </TouchableOpacity>
@@ -1112,36 +1168,24 @@ export default function ScanScreen() {
 
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[
-              styles.nextButton,
-              !(transactionType === 'other' || documentSubtype) &&
-                styles.nextButtonDisabled,
-            ]}
+            style={[styles.nextButton, !(transactionType === "other" || documentSubtype) && styles.nextButtonDisabled]}
             onPress={handleNext}
-            disabled={!(transactionType === 'other' || documentSubtype)}
+            disabled={!(transactionType === "other" || documentSubtype)}
           >
             <Text style={styles.nextButtonText}>Next</Text>
           </TouchableOpacity>
         </View>
       </SafeAreaView>
-    );
+    )
   }
 
   // Render tax period selection screen for "other" document types
-  if (step === 'taxPeriod') {
+  if (step === "taxPeriod") {
     return (
       <SafeAreaView style={styles.container}>
-  <StatusBar
-        style="dark" 
-        backgroundColor="#fff" 
-        translucent={false}
-        hidden={false}
-      />
+        <StatusBar style="dark" backgroundColor="#fff" translucent={false} hidden={false} />
         <View style={styles.header}>
-          <TouchableOpacity
-            onPress={() => setStep('document')}
-            style={styles.backButton}
-          >
+          <TouchableOpacity onPress={() => setStep("document")} style={styles.backButton}>
             <Ionicons name="arrow-back-outline" size={24} color="#333" />
           </TouchableOpacity>
           <Text style={styles.headerTitle}>Select Tax Period</Text>
@@ -1151,11 +1195,11 @@ export default function ScanScreen() {
         <View style={styles.content}>
           <View style={styles.stepIndicator}>
             <View style={[styles.stepDot, styles.stepCompleted]}>
-            <Ionicons name="checkmark-circle" size={14} color="#fff" />
+              <Ionicons name="checkmark-circle" size={14} color="#fff" />
             </View>
             <View style={[styles.stepLine, styles.stepLineActive]} />
             <View style={[styles.stepDot, styles.stepCompleted]}>
-            <Ionicons name="checkmark-circle" size={14} color="#fff" />
+              <Ionicons name="checkmark-circle" size={14} color="#fff" />
             </View>
             <View style={[styles.stepLine, styles.stepLineActive]} />
             <View style={[styles.stepDot, styles.stepActive]}>
@@ -1167,43 +1211,27 @@ export default function ScanScreen() {
             </View>
           </View>
 
-          <Text style={styles.subtitle}>
-            Select active tax period for {documentSubtype}
-          </Text>
+          <Text style={styles.subtitle}>Select active tax period for {documentSubtype}</Text>
 
           <FlatList
             data={activeTaxPeriods}
             renderItem={({ item }) => (
               <TouchableOpacity
-                style={[
-                  styles.taxPeriodItem,
-                  selectedTaxPeriod === item.id && styles.taxPeriodItemSelected,
-                ]}
+                style={[styles.taxPeriodItem, selectedTaxPeriod === item.id && styles.taxPeriodItemSelected]}
                 onPress={() => handleTaxPeriodSelect(item.id)}
                 activeOpacity={0.7}
               >
-                <View
-                  style={[
-                    styles.taxPeriodIcon,
-                    selectedTaxPeriod === item.id &&
-                      styles.taxPeriodIconSelected,
-                  ]}
-                >
-                 <Ionicons
-                    name="calendar-outline"
-                    size={24}
-                    color={selectedTaxPeriod === item.id ? '#fff' : '#666'}
-                  />
+                <View style={[styles.taxPeriodIcon, selectedTaxPeriod === item.id && styles.taxPeriodIconSelected]}>
+                  <Ionicons name="calendar-outline" size={24} color={selectedTaxPeriod === item.id ? "#fff" : "#666"} />
                 </View>
                 <View style={styles.taxPeriodInfo}>
                   <Text style={styles.taxPeriodDate}>
-                    {new Date(item.start_date).toLocaleDateString()} -{' '}
-                    {new Date(item.end_date).toLocaleDateString()}
+                    {new Date(item.start_date).toLocaleDateString()} - {new Date(item.end_date).toLocaleDateString()}
                   </Text>
                 </View>
                 {selectedTaxPeriod === item.id && (
                   <View style={styles.checkmark}>
-                   <Ionicons name="checkmark-circle" size={16} color="#fff" />
+                    <Ionicons name="checkmark-circle" size={16} color="#fff" />
                   </View>
                 )}
               </TouchableOpacity>
@@ -1219,9 +1247,7 @@ export default function ScanScreen() {
                 </View>
               ) : (
                 <View style={styles.emptyContainer}>
-                  <Text style={styles.emptyText}>
-                    No active tax periods found
-                  </Text>
+                  <Text style={styles.emptyText}>No active tax periods found</Text>
                 </View>
               )
             }
@@ -1230,10 +1256,7 @@ export default function ScanScreen() {
 
         <View style={styles.footer}>
           <TouchableOpacity
-            style={[
-              styles.nextButton,
-              !selectedTaxPeriod && styles.nextButtonDisabled,
-            ]}
+            style={[styles.nextButton, !selectedTaxPeriod && styles.nextButtonDisabled]}
             onPress={handleNext}
             disabled={!selectedTaxPeriod}
             activeOpacity={0.8}
@@ -1242,36 +1265,27 @@ export default function ScanScreen() {
           </TouchableOpacity>
         </View>
       </SafeAreaView>
-    );
+    )
   }
 
   // Render camera screen
   return (
     <View style={styles.cameraContainer}>
-  <StatusBar
-        style="dark" 
-        backgroundColor="#fff" 
-        translucent={false}
-        hidden={false}
-      />
+      <StatusBar style="dark" backgroundColor="#fff" translucent={false} hidden={false} />
       <CameraView ref={cameraRef} style={styles.camera} type={cameraType} />
 
       <View style={styles.uiContainer}>
         <SafeAreaView style={styles.cameraHeader}>
           <TouchableOpacity
             style={styles.headerButton}
-            onPress={() =>
-              transactionType === 'other'
-                ? setStep('taxPeriod')
-                : setStep('document')
-            }
+            onPress={() => (transactionType === "other" ? setStep("taxPeriod") : setStep("document"))}
           >
-           <Ionicons name="arrow-back-outline" size={24} color="#fff" />
+            <Ionicons name="arrow-back-outline" size={24} color="#fff" />
           </TouchableOpacity>
 
           <View style={styles.headerCenter}>
             <View style={styles.documentTypeTag}>
-            <Ionicons name="document-text-outline" size={16} color="#fff" style={{ marginRight: 4 }} />
+              <Ionicons name="document-text-outline" size={16} color="#fff" style={{ marginRight: 4 }} />
               <Text style={styles.documentTypeText}>
                 {transactionType} - {documentSubtype}
               </Text>
@@ -1288,21 +1302,15 @@ export default function ScanScreen() {
 
             {!showLastScannedInFrame && !isProcessing && (
               <View style={styles.guideTextContainer}>
-                <Text style={styles.guideText}>
-                  Position document within frame
-                </Text>
+                <Text style={styles.guideText}>Position document within frame</Text>
               </View>
             )}
 
             {showLastScannedInFrame && lastScannedImage && (
               <View style={styles.scannedPreview}>
-                <Image
-                  source={{ uri: lastScannedImage }}
-                  style={styles.scannedImage}
-                  resizeMode="contain"
-                />
+                <Image source={{ uri: lastScannedImage }} style={styles.scannedImage} resizeMode="contain" />
                 <View style={styles.scannedBadge}>
-                <Ionicons name="checkmark-circle" size={20} color="#fff" />
+                  <Ionicons name="checkmark-circle" size={20} color="#fff" />
                   <Text style={styles.scannedBadgeText}>Document Scanned</Text>
                 </View>
               </View>
@@ -1318,7 +1326,7 @@ export default function ScanScreen() {
                 onPress={() =>
                   previewDocument(
                     scannedDocuments[scannedDocuments.length - 1].editedUri ||
-                      scannedDocuments[scannedDocuments.length - 1].imageUri
+                      scannedDocuments[scannedDocuments.length - 1].imageUri,
                   )
                 }
               >
@@ -1331,9 +1339,7 @@ export default function ScanScreen() {
                   style={styles.docStackImage}
                 />
                 <View style={styles.docCountBadge}>
-                  <Text style={styles.docCountText}>
-                    {scannedDocuments.length}
-                  </Text>
+                  <Text style={styles.docCountText}>{scannedDocuments.length}</Text>
                 </View>
               </TouchableOpacity>
             )}
@@ -1353,9 +1359,7 @@ export default function ScanScreen() {
                 </View>
               )}
             </TouchableOpacity>
-            <Text style={styles.captureText}>
-              {showLastScannedInFrame ? 'Processing...' : 'Tap to Scan'}
-            </Text>
+            <Text style={styles.captureText}>{showLastScannedInFrame ? "Processing..." : "Tap to Scan"}</Text>
           </View>
 
           <View style={styles.controlSide}>
@@ -1364,15 +1368,13 @@ export default function ScanScreen() {
                 style={styles.saveButton}
                 onPress={() => {
                   Alert.alert(
-                    'Save Documents',
-                    `Save ${scannedDocuments.length} document${
-                      scannedDocuments.length > 1 ? 's' : ''
-                    }?`,
+                    "Save Documents",
+                    `Save ${scannedDocuments.length} document${scannedDocuments.length > 1 ? "s" : ""}?`,
                     [
-                      { text: 'Cancel', style: 'cancel' },
-                      { text: 'Save', onPress: saveDocumentsToPDF },
-                    ]
-                  );
+                      { text: "Cancel", style: "cancel" },
+                      { text: "Save", onPress: saveDocumentsToPDF },
+                    ],
+                  )
                 }}
                 disabled={isSaving || showLastScannedInFrame}
               >
@@ -1390,22 +1392,22 @@ export default function ScanScreen() {
         </SafeAreaView>
       </View>
 
-      {/* Enhanced Image Preview Modal with Fixed Cropping */}
+      {/* Enhanced Image Preview Modal */}
       <Modal
         visible={previewVisible}
         transparent={true}
         animationType="fade"
         onRequestClose={() => {
-          setPreviewVisible(false);
-          setCropMode(false);
+          setPreviewVisible(false)
+          setCropMode(false)
         }}
       >
         <View style={styles.previewModal}>
           <View style={styles.previewHeader}>
             <TouchableOpacity
               onPress={() => {
-                setPreviewVisible(false);
-                setCropMode(false);
+                setPreviewVisible(false)
+                setCropMode(false)
               }}
               style={styles.previewCloseButton}
             >
@@ -1417,18 +1419,16 @@ export default function ScanScreen() {
                 onPress={() => {
                   if (selectedPreviewImage) {
                     const docToDelete = scannedDocuments.find(
-                      (doc) =>
-                        doc.imageUri === selectedPreviewImage ||
-                        doc.editedUri === selectedPreviewImage
-                    );
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (docToDelete) {
-                      removeDocument(docToDelete.id);
+                      removeDocument(docToDelete.id)
                     }
                   }
                 }}
                 style={styles.previewDeleteButton}
               >
-               <Ionicons name="trash-outline" color="#fff" size={24} />
+                <Ionicons name="trash-outline" color="#fff" size={24} />
               </TouchableOpacity>
             </View>
           </View>
@@ -1439,140 +1439,29 @@ export default function ScanScreen() {
               onPress={() => rotateImageInPreview(-90)}
               disabled={cropMode}
             >
-              <MaterialCommunityIcons name="rotate-left" size={24} color={cropMode ? '#666' : '#fff'} />
+              <MaterialCommunityIcons name="rotate-left" size={24} color={cropMode ? "#666" : "#fff"} />
             </TouchableOpacity>
             <TouchableOpacity
               style={styles.rotationControlButton}
               onPress={() => rotateImageInPreview(90)}
               disabled={cropMode}
             >
-             <MaterialCommunityIcons name="rotate-right" size={24} color={cropMode ? '#666' : '#fff'} />
+              <MaterialCommunityIcons name="rotate-right" size={24} color={cropMode ? "#666" : "#fff"} />
             </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => {
-                if (cropMode) {
-                  setCropMode(false);
-                } else {
-                  setCropMode(true);
-                  // Reset crop box when entering crop mode
-                  setCropBox({
-                    x: 50,
-                    y: 100,
-                    width: width - 100,
-                    height: 200,
-                  });
-                }
-              }}
-              style={[
-                styles.rotationControlButton,
-                cropMode && styles.rotationControlButtonActive,
-              ]}
-            >
+            <TouchableOpacity onPress={openCropInterface} style={styles.rotationControlButton}>
               <Ionicons name="crop-outline" size={24} color="#fff" />
             </TouchableOpacity>
           </View>
 
           {selectedPreviewImage && (
             <View style={styles.previewContent}>
-              <Image
-                source={{ uri: selectedPreviewImage }}
-                style={styles.previewImage}
-                resizeMode="contain"
-              />
-
-              {/* Enhanced Crop Overlay */}
-              {cropMode && (
-                <View style={styles.cropOverlay}>
-                  {/* Crop Box */}
-                  <View
-                    style={[
-                      styles.cropBox,
-                      {
-                        top: cropBox.y,
-                        left: cropBox.x,
-                        width: cropBox.width,
-                        height: cropBox.height,
-                      },
-                    ]}
-                  >
-                    {/* Corner Handles */}
-                    <View
-                      style={[styles.cropHandle, styles.cropHandleTopLeft]}
-                      {...responders.topLeft.panHandlers}
-                    />
-                    <View
-                      style={[styles.cropHandle, styles.cropHandleTopRight]}
-                      {...responders.topRight.panHandlers}
-                    />
-                    <View
-                      style={[styles.cropHandle, styles.cropHandleBottomLeft]}
-                      {...responders.bottomLeft.panHandlers}
-                    />
-                    <View
-                      style={[styles.cropHandle, styles.cropHandleBottomRight]}
-                      {...responders.bottomRight.panHandlers}
-                    />
-
-                    {/* Grid Lines */}
-                    <View style={styles.cropGrid}>
-                      <View
-                        style={[
-                          styles.gridLine,
-                          styles.gridLineVertical,
-                          { left: '33%' },
-                        ]}
-                      />
-                      <View
-                        style={[
-                          styles.gridLine,
-                          styles.gridLineVertical,
-                          { left: '66%' },
-                        ]}
-                      />
-                      <View
-                        style={[
-                          styles.gridLine,
-                          styles.gridLineHorizontal,
-                          { top: '33%' },
-                        ]}
-                      />
-                      <View
-                        style={[
-                          styles.gridLine,
-                          styles.gridLineHorizontal,
-                          { top: '66%' },
-                        ]}
-                      />
-                    </View>
-                  </View>
-
-                  {/* Crop Controls */}
-                  <View style={styles.cropControls}>
-                    <TouchableOpacity
-                      onPress={() => setCropMode(false)}
-                      style={styles.rotationControlButton} // Same style as rotate buttons
-                    >
-                      <Ionicons name="close-outline" color="#fff" size={24} />
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      onPress={applyDraggableCrop}
-                      style={styles.rotationControlButton}
-                      disabled={isProcessing}
-                    >
-                      <Ionicons name="checkmark-circle" size={24} color={isProcessing ? '#666' : '#fff'}/>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              )}
+              <Image source={{ uri: selectedPreviewImage }} style={styles.previewImage} resizeMode="contain" />
 
               <View style={styles.previewInfo}>
                 <Text style={styles.previewInfoText}>
                   {scannedDocuments.findIndex(
-                    (doc) =>
-                      doc.imageUri === selectedPreviewImage ||
-                      doc.editedUri === selectedPreviewImage
-                  ) + 1}{' '}
+                    (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                  ) + 1}{" "}
                   of {scannedDocuments.length}
                 </Text>
               </View>
@@ -1587,20 +1476,17 @@ export default function ScanScreen() {
                 onPress={() => {
                   if (selectedPreviewImage) {
                     const currentIndex = scannedDocuments.findIndex(
-                      (doc) =>
-                        doc.imageUri === selectedPreviewImage ||
-                        doc.editedUri === selectedPreviewImage
-                    );
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (currentIndex > 0) {
                       setSelectedPreviewImage(
-                        scannedDocuments[currentIndex - 1].editedUri ||
-                          scannedDocuments[currentIndex - 1].imageUri
-                      );
+                        scannedDocuments[currentIndex - 1].editedUri || scannedDocuments[currentIndex - 1].imageUri,
+                      )
                     }
                   }
                 }}
               >
-               <Ionicons name="arrow-back-outline" size={30} color="#fff" />
+                <Ionicons name="arrow-back-outline" size={30} color="#fff" />
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1608,25 +1494,35 @@ export default function ScanScreen() {
                 onPress={() => {
                   if (selectedPreviewImage) {
                     const currentIndex = scannedDocuments.findIndex(
-                      (doc) =>
-                        doc.imageUri === selectedPreviewImage ||
-                        doc.editedUri === selectedPreviewImage
-                    );
+                      (doc) => doc.imageUri === selectedPreviewImage || doc.editedUri === selectedPreviewImage,
+                    )
                     if (currentIndex < scannedDocuments.length - 1) {
                       setSelectedPreviewImage(
-                        scannedDocuments[currentIndex + 1].editedUri ||
-                          scannedDocuments[currentIndex + 1].imageUri
-                      );
+                        scannedDocuments[currentIndex + 1].editedUri || scannedDocuments[currentIndex + 1].imageUri,
+                      )
                     }
                   }
                 }}
               >
-                <Ionicons name="arrow-back-outline" size={30} color="#fff" style={{ transform: [{ rotate: '180deg' }] }} />
+                <Ionicons
+                  name="arrow-back-outline"
+                  size={30}
+                  color="#fff"
+                  style={{ transform: [{ rotate: "180deg" }] }}
+                />
               </TouchableOpacity>
             </View>
           )}
         </View>
       </Modal>
+
+      {/* Professional Crop Modal */}
+      <CropModal
+        visible={cropModalVisible}
+        imageUri={selectedPreviewImage}
+        onApply={handleCropApply}
+        onCancel={handleCropCancel}
+      />
 
       {/* Processing Overlay */}
       {isSaving && (
@@ -1638,249 +1534,248 @@ export default function ScanScreen() {
         </View>
       )}
     </View>
-  );
+  )
 }
 
 const styles = StyleSheet.create({
   // Common styles
   container: {
     flex: 1,
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
   },
   header: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    // marginTop:50,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
-    paddingTop: Platform.OS === 'ios' ? 10 : 20,
+    paddingTop: Platform.OS === "ios" ? 10 : 20,
     paddingBottom: 15,
     borderBottomWidth: 1,
-    borderBottomColor: '#eee',
+    borderBottomColor: "#eee",
   },
   backButton: {
     padding: 8,
     borderRadius: 8,
-    backgroundColor: '#f5f5f5',
+    backgroundColor: "#f5f5f5",
   },
   headerTitle: {
     fontSize: 18,
-    fontFamily:'Inter_600SemiBold',
-    color: '#333',
+    fontFamily: "Inter_600SemiBold",
+    color: "#333",
   },
   content: {
     flex: 1,
     padding: 20,
   },
   stepIndicator: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     marginBottom: 24,
   },
   stepDot: {
     width: 28,
     height: 28,
     borderRadius: 14,
-    backgroundColor: '#f0f0f0',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#f0f0f0",
+    justifyContent: "center",
+    alignItems: "center",
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: "#ddd",
   },
   stepActive: {
-    backgroundColor: '#6366F1',
-    borderColor: '#6366F1',
+    backgroundColor: "#6366F1",
+    borderColor: "#6366F1",
   },
   stepCompleted: {
-    backgroundColor: '#10B981',
-    borderColor: '#10B981',
+    backgroundColor: "#10B981",
+    borderColor: "#10B981",
   },
   stepNumber: {
     fontSize: 14,
-    fontFamily:'Inter_600SemiBold',
-    color: '#fff',
+    fontFamily: "Inter_600SemiBold",
+    color: "#fff",
   },
   stepLine: {
     height: 2,
     width: 40,
-    backgroundColor: '#f0f0f0',
+    backgroundColor: "#f0f0f0",
     marginHorizontal: 8,
   },
   stepLineActive: {
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
   },
   subtitle: {
     fontSize: 16,
-    fontFamily:'Inter_400Regular',
-    color: '#666',
+    fontFamily: "Inter_400Regular",
+    color: "#666",
     marginBottom: 20,
-    textAlign: 'center',
+    textAlign: "center",
   },
   companiesList: {
     paddingVertical: 10,
   },
   companyItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: 16,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: "#f9f9f9",
     borderRadius: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: "#eee",
   },
   companyItemSelected: {
-    borderColor: '#6366F1',
-    backgroundColor: 'rgba(99, 102, 241, 0.05)',
+    borderColor: "#6366F1",
+    backgroundColor: "rgba(99, 102, 241, 0.05)",
   },
   companyLogo: {
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#e5e7eb',
+    backgroundColor: "#e5e7eb",
     marginRight: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   companyLogoSelected: {
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
   },
   companyLogoText: {
     fontSize: 18,
-    fontFamily:'Inter_600SemiBold',
-    color: '#4b5563',
+    fontFamily: "Inter_600SemiBold",
+    color: "#4b5563",
   },
   companyLogoTextSelected: {
-    color: '#fff',
+    color: "#fff",
   },
   companyName: {
     fontSize: 16,
-    fontFamily:'Inter_600SemiBold',
+    fontFamily: "Inter_600SemiBold",
     flex: 1,
-    color: '#333',
+    color: "#333",
   },
   companyNameSelected: {
-    color: '#6366F1',
-    fontWeight: '600',
+    color: "#6366F1",
+    fontWeight: "600",
   },
   checkmark: {
     width: 24,
     height: 24,
     borderRadius: 12,
-    backgroundColor: '#6366F1',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#6366F1",
+    justifyContent: "center",
+    alignItems: "center",
   },
   footer: {
     padding: 20,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 20,
+    paddingBottom: Platform.OS === "ios" ? 40 : 20,
     borderTopWidth: 1,
-    borderTopColor: '#eee',
-    backgroundColor: '#fff',
+    borderTopColor: "#eee",
+    backgroundColor: "#fff",
   },
   nextButton: {
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
     paddingVertical: 16,
     borderRadius: 12,
-    alignItems: 'center',
+    alignItems: "center",
   },
   nextButtonDisabled: {
-    backgroundColor: '#d1d5db',
+    backgroundColor: "#d1d5db",
   },
   nextButtonText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 18,
-    fontFamily:'Inter_600SemiBold',
+    fontFamily: "Inter_600SemiBold",
   },
   radioContainer: {
-    flexDirection: 'row',
-    justifyContent: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
     marginVertical: 20,
-    flexWrap: 'wrap',
+    flexWrap: "wrap",
   },
   radioOption: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     paddingHorizontal: 20,
     paddingVertical: 12,
     marginHorizontal: 8,
     marginBottom: 8,
     borderRadius: 10,
     borderWidth: 1,
-    borderColor: '#ddd',
+    borderColor: "#ddd",
   },
   radioSelected: {
-    borderColor: '#6366F1',
-    backgroundColor: 'rgba(99, 102, 241, 0.1)',
+    borderColor: "#6366F1",
+    backgroundColor: "rgba(99, 102, 241, 0.1)",
   },
   radioButton: {
     width: 20,
     height: 20,
     borderRadius: 10,
     borderWidth: 2,
-    borderColor: '#999',
+    borderColor: "#999",
     marginRight: 8,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   radioButtonSelected: {
-    borderColor: '#6366F1',
+    borderColor: "#6366F1",
   },
   radioButtonInner: {
     width: 10,
     height: 10,
     borderRadius: 5,
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
   },
   radioText: {
     fontSize: 16,
-    fontFamily:'Inter_400Regular',
-    color: '#4b5563',
+    fontFamily: "Inter_400Regular",
+    color: "#4b5563",
   },
   radioTextSelected: {
-    color: '#6366F1',
-    fontFamily:'Inter_400Regular',
+    color: "#6366F1",
+    fontFamily: "Inter_400Regular",
   },
   subtypeScrollContainer: {
     maxHeight: 300,
     marginBottom: 20,
   },
   subtypeContainer: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "space-between",
   },
   permissionContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     padding: 20,
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
   },
   permissionTitle: {
     fontSize: 22,
-    fontWeight: '600',
+    fontWeight: "600",
     marginBottom: 12,
-    color: '#333',
+    color: "#333",
     marginTop: 20,
   },
   permissionText: {
     fontSize: 16,
-    color: '#666',
-    textAlign: 'center',
+    color: "#666",
+    textAlign: "center",
     marginBottom: 24,
   },
   permissionButton: {
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: 12,
   },
   permissionButtonText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 16,
-    fontWeight: '600',
+    fontWeight: "600",
   },
 
   // Tax Period styles
@@ -1888,542 +1783,610 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
   },
   taxPeriodItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
+    flexDirection: "row",
+    alignItems: "center",
     padding: 16,
-    backgroundColor: '#f9f9f9',
+    backgroundColor: "#f9f9f9",
     borderRadius: 12,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: "#eee",
   },
   taxPeriodItemSelected: {
-    borderColor: '#6366F1',
-    backgroundColor: 'rgba(99, 102, 241, 0.05)',
+    borderColor: "#6366F1",
+    backgroundColor: "rgba(99, 102, 241, 0.05)",
   },
   taxPeriodIcon: {
     width: 50,
     height: 50,
     borderRadius: 25,
-    backgroundColor: '#e5e7eb',
+    backgroundColor: "#e5e7eb",
     marginRight: 16,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   taxPeriodIconSelected: {
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
   },
   taxPeriodInfo: {
     flex: 1,
   },
   taxPeriodDate: {
     fontSize: 14,
-    color: '#666',
+    color: "#666",
   },
 
   // Camera screen styles
   cameraContainer: {
     flex: 1,
-    backgroundColor: '#000',
+    backgroundColor: "#000",
   },
   camera: {
     flex: 1,
   },
   uiContainer: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'transparent',
+    backgroundColor: "transparent",
   },
   cameraHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
     paddingHorizontal: 16,
-    paddingTop: Platform.OS === 'ios' ? 50 : 30,
+    paddingTop: Platform.OS === "ios" ? 50 : 30,
     paddingBottom: 10,
   },
   headerButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.3)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   headerCenter: {
-    alignItems: 'center',
+    alignItems: "center",
   },
   documentTypeTag: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(99, 102, 241, 0.7)',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(99, 102, 241, 0.7)",
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 16,
   },
   documentTypeText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 14,
-    fontFamily:'Inter_400Regular'
+    fontFamily: "Inter_400Regular",
   },
 
   // Scan frame styles
   scanFrameContainer: {
     flex: 1,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
     paddingHorizontal: 20,
   },
   scanFrame: {
-    width: '100%',
+    width: "100%",
     aspectRatio: 0.7,
     borderWidth: 2,
-    borderColor: '#fff',
+    borderColor: "#fff",
     borderRadius: 12,
-    position: 'relative',
-    overflow: 'hidden',
+    position: "relative",
+    overflow: "hidden",
   },
   cornerTL: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     width: 20,
     height: 20,
     borderTopWidth: 4,
     borderLeftWidth: 4,
-    borderColor: '#fff',
+    borderColor: "#fff",
     borderTopLeftRadius: 8,
   },
   cornerTR: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     right: 0,
     width: 20,
     height: 20,
     borderTopWidth: 4,
     borderRightWidth: 4,
-    borderColor: '#fff',
+    borderColor: "#fff",
     borderTopRightRadius: 8,
   },
   cornerBL: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 0,
     left: 0,
     width: 20,
     height: 20,
     borderBottomWidth: 4,
     borderLeftWidth: 4,
-    borderColor: '#fff',
+    borderColor: "#fff",
     borderBottomLeftRadius: 8,
   },
   cornerBR: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 0,
     right: 0,
     width: 20,
     height: 20,
     borderBottomWidth: 4,
     borderRightWidth: 4,
-    borderColor: '#fff',
+    borderColor: "#fff",
     borderBottomRightRadius: 8,
   },
   guideTextContainer: {
-    position: 'absolute',
+    position: "absolute",
     top: 10,
     left: 0,
     right: 0,
-    alignItems: 'center',
+    alignItems: "center",
   },
   guideText: {
-    color: '#fff',
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    color: "#fff",
+    backgroundColor: "rgba(0,0,0,0.6)",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
     fontSize: 14,
-    fontFamily:'Inter_400Regular'
+    fontFamily: "Inter_400Regular",
   },
   scannedPreview: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    justifyContent: 'center',
-    alignItems: 'center',
-    backgroundColor: 'rgba(0,0,0,0.2)',
+    justifyContent: "center",
+    alignItems: "center",
+    backgroundColor: "rgba(0,0,0,0.2)",
   },
   scannedImage: {
-    width: '90%',
-    height: '90%',
-    resizeMode: 'contain',
+    width: "90%",
+    height: "90%",
+    resizeMode: "contain",
   },
   scannedBadge: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 20,
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(16, 185, 129, 0.8)',
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(16, 185, 129, 0.8)",
     paddingVertical: 8,
     paddingHorizontal: 16,
     borderRadius: 20,
   },
   scannedBadgeText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 14,
-    fontWeight: '600',
+    fontWeight: "600",
     marginLeft: 8,
   },
 
   // Bottom controls
   bottomControls: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'flex-end',
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "flex-end",
     paddingHorizontal: 20,
-    paddingBottom: Platform.OS === 'ios' ? 40 : 20,
-    backgroundColor: 'transparent',
+    paddingBottom: Platform.OS === "ios" ? 40 : 20,
+    backgroundColor: "transparent",
   },
   controlSide: {
     width: 70,
-    alignItems: 'center',
-    backgroundColor: 'transparent',
+    alignItems: "center",
+    backgroundColor: "transparent",
   },
   controlCenter: {
-    alignItems: 'center',
-    backgroundColor: 'transparent',
+    alignItems: "center",
+    backgroundColor: "transparent",
   },
   captureButton: {
     width: 80,
     height: 80,
     borderRadius: 40,
-    backgroundColor: 'rgba(255,255,255,0.3)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(255,255,255,0.3)",
+    justifyContent: "center",
+    alignItems: "center",
     marginBottom: 8,
   },
   captureButtonInner: {
     width: 64,
     height: 64,
     borderRadius: 32,
-    backgroundColor: '#fff',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "#fff",
+    justifyContent: "center",
+    alignItems: "center",
     borderWidth: 4,
-    borderColor: '#6366F1',
+    borderColor: "#6366F1",
   },
   captureText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 14,
-    fontFamily:'Inter_400Regular',
-    textAlign: 'center',
-    backgroundColor: 'transparent',
+    fontFamily: "Inter_400Regular",
+    textAlign: "center",
+    backgroundColor: "transparent",
   },
   docStack: {
     width: 50,
     height: 70,
     borderRadius: 8,
-    overflow: 'hidden',
+    overflow: "hidden",
     borderWidth: 2,
-    borderColor: '#fff',
-    position: 'relative',
+    borderColor: "#fff",
+    position: "relative",
   },
   docStackImage: {
-    width: '100%',
-    height: '100%',
-    resizeMode: 'cover',
+    width: "100%",
+    height: "100%",
+    resizeMode: "cover",
   },
   docCountBadge: {
-    position: 'absolute',
+    position: "absolute",
     top: 4,
     right: 4,
-    backgroundColor: '#6366F1',
+    backgroundColor: "#6366F1",
     borderRadius: 10,
     width: 20,
     height: 20,
-    justifyContent: 'center',
-    alignItems: 'center',
+    justifyContent: "center",
+    alignItems: "center",
   },
   docCountText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 12,
-    fontWeight: 'bold',
+    fontWeight: "bold",
   },
   saveButton: {
-    alignItems: 'center',
-    backgroundColor: 'transparent',
+    alignItems: "center",
+    backgroundColor: "transparent",
   },
   saveText: {
-    color: '#fff',
+    color: "#fff",
     fontSize: 14,
     marginTop: 4,
-    backgroundColor: 'transparent',
-    fontFamily:'Inter_600SemiBold'
+    backgroundColor: "transparent",
+    fontFamily: "Inter_600SemiBold",
   },
 
   // Preview modal
   previewModal: {
     flex: 1,
-    backgroundColor: 'rgba(0,0,0,0.9)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.9)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   previewHeader: {
-    position: 'absolute',
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    justifyContent: "space-between",
     padding: 20,
-    paddingTop: Platform.OS === 'ios' ? 50 : 20,
+    paddingTop: Platform.OS === "ios" ? 50 : 20,
     zIndex: 10,
   },
   previewHeaderActions: {
-    flexDirection: 'row',
+    flexDirection: "row",
   },
   previewCloseButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   previewDeleteButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(220,20,60,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(220,20,60,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   previewContent: {
     width: width,
     height: height * 0.7,
-    justifyContent: 'center',
-    alignItems: 'center',
-    position: 'relative',
+    justifyContent: "center",
+    alignItems: "center",
+    position: "relative",
   },
   previewImage: {
-    width: '90%',
-    height: '90%',
-    resizeMode: 'contain',
+    width: "90%",
+    height: "90%",
+    resizeMode: "contain",
   },
   previewInfo: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 20,
-    alignItems: 'center',
+    alignItems: "center",
   },
   previewInfoText: {
-    color: '#fff',
-    backgroundColor: 'rgba(0,0,0,0.6)',
+    color: "#fff",
+    backgroundColor: "rgba(0,0,0,0.6)",
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
     fontSize: 14,
   },
   previewNav: {
-    position: 'absolute',
+    position: "absolute",
     bottom: 100,
     left: 0,
     right: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+    flexDirection: "row",
+    justifyContent: "space-between",
     paddingHorizontal: 20,
   },
   previewNavButton: {
     width: 60,
     height: 60,
     borderRadius: 30,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
-  },
-
-  // Enhanced Crop Styles
-  cropOverlay: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.3)',
-  },
-  cropBox: {
-    position: 'absolute',
-    borderWidth: 2,
-    borderColor: '#6366F1',
-    backgroundColor: 'transparent',
-  },
-  cropHandle: {
-    position: 'absolute',
-    width: 20,
-    height: 20,
-    backgroundColor: '#6366F1',
-    borderRadius: 10,
-    borderWidth: 2,
-    borderColor: '#fff',
-  },
-  cropHandleTopLeft: {
-    top: -10,
-    left: -10,
-  },
-  cropHandleTopRight: {
-    top: -10,
-    right: -10,
-  },
-  cropHandleBottomLeft: {
-    bottom: -10,
-    left: -10,
-  },
-  cropHandleBottomRight: {
-    bottom: -10,
-    right: -10,
-  },
-  cropGrid: {
-    position: 'absolute',
-    top: 0,
-    left: 0,
-    right: 0,
-    bottom: 0,
-  },
-  gridLine: {
-    position: 'absolute',
-    backgroundColor: 'rgba(255,255,255,0.3)',
-  },
-  gridLineVertical: {
-    width: 1,
-    height: '100%',
-  },
-  gridLineHorizontal: {
-    height: 1,
-    width: '100%',
-  },
-  cropControls: {
-    position: 'absolute',
-    bottom: 40,
-    left: 0,
-    right: 0,
-    flexDirection: 'row',
-    justifyContent: 'space-around',
-    paddingHorizontal: 40,
-  },
-  cropControlButton: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingVertical: 12,
-    paddingHorizontal: 20,
-    borderRadius: 25,
-    minWidth: 100,
-    justifyContent: 'center',
-  },
-  cropCancelButton: {
-    backgroundColor: 'rgba(220,20,60,0.8)',
-  },
-  cropApplyButton: {
-    backgroundColor: 'rgba(16, 185, 129, 0.8)',
-  },
-  cropControlText: {
-    color: '#fff',
-    fontSize: 16,
-    fontWeight: '600',
-    marginLeft: 8,
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
   },
 
   // Rotation controls
   rotationControls: {
-    position: 'absolute',
-    top: Platform.OS === 'ios' ? 100 : 70,
+    position: "absolute",
+    top: Platform.OS === "ios" ? 100 : 70,
     right: 20,
-    flexDirection: 'row',
+    flexDirection: "row",
     zIndex: 10,
   },
   rotationControlButton: {
     width: 44,
     height: 44,
     borderRadius: 22,
-    backgroundColor: 'rgba(0,0,0,0.5)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    backgroundColor: "rgba(0,0,0,0.5)",
+    justifyContent: "center",
+    alignItems: "center",
     marginLeft: 10,
   },
   rotationControlButtonActive: {
-    backgroundColor: 'rgba(99, 102, 241, 0.8)',
+    backgroundColor: "rgba(99, 102, 241, 0.8)",
   },
 
-  // Saving overlay
-  savingOverlay: {
-    position: 'absolute',
+  // Professional Crop Modal Styles
+  cropModalContainer: {
+    flex: 1,
+    backgroundColor: "#000",
+  },
+  cropModalHeader: {
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    paddingHorizontal: 20,
+    paddingVertical: 15,
+    backgroundColor: "rgba(0,0,0,0.8)",
+  },
+  cropModalButton: {
+    paddingHorizontal: 15,
+    paddingVertical: 8,
+  },
+  cropModalButtonText: {
+    color: "#fff",
+    fontSize: 16,
+    fontFamily: "Inter_400Regular",
+  },
+  cropModalApplyText: {
+    color: "#007AFF",
+    fontFamily: "Inter_600SemiBold",
+  },
+  cropModalTitle: {
+    color: "#fff",
+    fontSize: 18,
+    fontFamily: "Inter_600SemiBold",
+  },
+  cropContainer: {
+    flex: 1,
+    position: "relative",
+    backgroundColor: "#000",
+  },
+  backgroundImage: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    opacity: 0.8,
+  },
+  positionedImageLayer: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    zIndex: 1,
+  },
+  cropOverlayContainer: {
+    position: "absolute",
     top: 0,
     left: 0,
     right: 0,
     bottom: 0,
-    backgroundColor: 'rgba(0,0,0,0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
+    zIndex: 2,
+  },
+  overlaySection: {
+    position: "absolute",
+    backgroundColor: "rgba(0,0,0,0.5)",
+    left: 0,
+    right: 0,
+  },
+  cropAreaBox: {
+    position: "absolute",
+    zIndex: 3,
+  },
+  gridOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  gridLine: {
+    position: "absolute",
+    backgroundColor: "rgba(255,255,255,0.3)",
+  },
+  gridVertical: {
+    width: 1,
+    height: "100%",
+  },
+  gridHorizontal: {
+    height: 1,
+    width: "100%",
+  },
+  cropCenterArea: {
+    position: "absolute",
+    top: 20,
+    left: 20,
+    right: 20,
+    bottom: 20,
+    backgroundColor: "transparent",
+  },
+  cornerHandle: {
+    position: "absolute",
+    width: 20,
+    height: 20,
+    backgroundColor: "#fff",
+    borderRadius: 10,
+    borderWidth: 2,
+    borderColor: "#007AFF",
+    zIndex: 4,
+  },
+  topLeft: {
+    top: -10,
+    left: -10,
+  },
+  topRight: {
+    top: -10,
+    right: -10,
+  },
+  bottomLeft: {
+    bottom: -10,
+    left: -10,
+  },
+  bottomRight: {
+    bottom: -10,
+    right: -10,
+  },
+  edgeHandle: {
+    position: "absolute",
+    backgroundColor: "transparent",
+    zIndex: 4,
+  },
+  topEdge: {
+    top: -10,
+    left: 20,
+    right: 20,
+    height: 20,
+  },
+  bottomEdge: {
+    bottom: -10,
+    left: 20,
+    right: 20,
+    height: 20,
+  },
+  leftEdge: {
+    left: -10,
+    top: 20,
+    bottom: 20,
+    width: 20,
+  },
+  rightEdge: {
+    right: -10,
+    top: 20,
+    bottom: 20,
+    width: 20,
+  },
+  cropBorder: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    borderWidth: 2,
+    borderColor: "#fff",
+  },
+
+  // Saving overlay
+  savingOverlay: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(0,0,0,0.7)",
+    justifyContent: "center",
+    alignItems: "center",
   },
   savingCard: {
-    backgroundColor: '#fff',
+    backgroundColor: "#fff",
     borderRadius: 12,
     padding: 20,
-    alignItems: 'center',
+    alignItems: "center",
     width: width * 0.8,
   },
   savingText: {
     marginTop: 12,
     fontSize: 16,
-    fontFamily:'Inter_600SemiBold',
-    color: '#333',
+    fontFamily: "Inter_600SemiBold",
+    color: "#333",
   },
 
   // Other styles
   subtypeButton: {
-    width: '48%',
-    backgroundColor: '#f9f9f9',
+    width: "48%",
+    backgroundColor: "#f9f9f9",
     borderRadius: 12,
     padding: 16,
     marginBottom: 16,
-    alignItems: 'center',
+    alignItems: "center",
     borderWidth: 1,
-    borderColor: '#eee',
+    borderColor: "#eee",
   },
   subtypeButtonSelected: {
-    borderColor: '#6366F1',
-    backgroundColor: 'rgba(99, 102, 241, 0.05)',
+    borderColor: "#6366F1",
+    backgroundColor: "rgba(99, 102, 241, 0.05)",
   },
   subtypeText: {
     fontSize: 16,
-    fontFamily:'Inter_400Regular',
-    color: '#666',
+    fontFamily: "Inter_400Regular",
+    color: "#666",
   },
   subtypeTextSelected: {
-    color: '#6366F1',
-    fontWeight: '600',
+    color: "#6366F1",
+    fontWeight: "600",
   },
   subtypeIcon: {
     marginBottom: 8,
   },
   emptyContainer: {
     padding: 20,
-    alignItems: 'center',
+    alignItems: "center",
   },
   emptyText: {
     fontSize: 16,
-    color: '#666',
-    fontFamily:'Inter_400Regular'
+    color: "#666",
+    fontFamily: "Inter_400Regular",
   },
   loadingContainer: {
     padding: 20,
-    alignItems: 'center',
+    alignItems: "center",
   },
   loadingText: {
     marginTop: 10,
     fontSize: 16,
-    color: '#666',
-    fontFamily:'Inter_400Regular'
+    color: "#666",
+    fontFamily: "Inter_400Regular",
   },
-});
+})

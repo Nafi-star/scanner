@@ -10,6 +10,7 @@ import {
   Animated,
   SectionList,
   ActivityIndicator,
+  BackHandler,
 } from 'react-native';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import * as FileSystem from 'expo-file-system';
@@ -128,6 +129,80 @@ export default function DocumentsScreen() {
   const companyActionSheetAnimation = useRef(
     new Animated.Value(height)
   ).current;
+
+// Handle Android back button
+useFocusEffect(
+  useCallback(() => {
+    const onBackPress = () => {
+      // If intent is active (document is being opened), prevent back navigation
+      if (intentActive) {
+        return true; // Prevent default back action
+      }
+      
+      // If in selection mode, exit selection mode instead of going back
+      if (selectionMode) {
+        setSelectionMode(false);
+        setSelectedDocuments([]);
+        return true; // Prevent default back action
+      }
+      
+      // If any modal is open, close it instead of going back
+      if (actionSheetVisible) {
+        setActionSheetVisible(false);
+        return true;
+      }
+      
+      if (companyActionSheetVisible) {
+        setCompanyActionSheetVisible(false);
+        return true;
+      }
+      
+      if (deleteModalVisible) {
+        setDeleteModalVisible(false);
+        return true;
+      }
+      
+      if (renameModalVisible) {
+        setRenameModalVisible(false);
+        return true;
+      }
+      
+      if (showProgressModal) {
+        // Don't allow back during progress
+        return true;
+      }
+      
+      if (companyDeleteModalVisible) {
+        setCompanyDeleteModalVisible(false);
+        return true;
+      }
+
+      // If sending is in progress, prevent back navigation
+      if (isSending || batchSendingInProgress) {
+        return true;
+      }
+
+      // Prevent back navigation completely - stay on documents screen
+      return true; // Always prevent default back action
+    };
+
+    // Add event listener for Android back button
+    const subscription = BackHandler.addEventListener('hardwareBackPress', onBackPress);
+
+    return () => subscription.remove();
+  }, [
+    intentActive,
+    selectionMode, 
+    actionSheetVisible, 
+    companyActionSheetVisible, 
+    deleteModalVisible, 
+    renameModalVisible, 
+    showProgressModal, 
+    companyDeleteModalVisible,
+    isSending,
+    batchSendingInProgress
+  ])
+);
 
   // Load user data
   useEffect(() => {
@@ -1115,7 +1190,8 @@ export default function DocumentsScreen() {
 
       // Only show alert if not being called from batch process
       if (!batchSendingInProgress) {
-        Alert.alert('Success', `Document sent successfully.`);
+        // Alert.alert('Success', `Document sent successfully.`);
+        console.log('Sent ....')
       }
 
       return true;
@@ -1207,7 +1283,9 @@ export default function DocumentsScreen() {
 
       // Only show alert if not being called from batch process
       if (!batchSendingInProgress) {
-        Alert.alert('Success', `Document sent successfully`);
+        // Alert.alert('Success', `Document sent successfully`);
+        console.log('Sent ....')
+
       }
 
       return true;
@@ -1557,7 +1635,9 @@ export default function DocumentsScreen() {
       // Mark document as sent
       await saveSentDocument(document.id);
 
-      Alert.alert('Success', `Document sent successfully`);
+      // Alert.alert('Success', `Document sent successfully`);
+      console.log('Sent ....')
+
     } catch (error) {
       console.error('[SEND] Error sending document:', error);
       Alert.alert('Error', `Failed to send document: ${error.message}`);
@@ -1918,19 +1998,19 @@ export default function DocumentsScreen() {
 
       // Show results
       if (results.length > 0) {
-        if (failedDocs.length > 0) {
-          Alert.alert(
-            'Partial Success',
-            `Successfully sent ${
-              results.length
-            } document(s).\n\nFailed to send: ${failedDocs.join(', ')}`
-          );
-        } else {
-          Alert.alert(
-            'Success',
-            `Successfully sent ${results.length} document(s).`
-          );
-        }
+        // if (failedDocs.length > 0) {
+        //   Alert.alert(
+        //     'Partial Success',
+        //     `Successfully sent ${
+        //       results.length
+        //     } document(s).\n\nFailed to send: ${failedDocs.join(', ')}`
+        //   );
+        // } else {
+        //   Alert.alert(
+        //     'Success',
+        //     `Successfully sent ${results.length} document(s).`
+        //   );
+        // }
 
         // Log all results for reference
         console.log('[BATCH] Summary of all sent documents:');
