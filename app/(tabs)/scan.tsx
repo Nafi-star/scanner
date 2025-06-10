@@ -16,6 +16,7 @@ import {
   StyleSheet,
   Platform,
   PanResponder,
+  RefreshControl,
 } from "react-native"
 import { StatusBar } from "expo-status-bar"
 import { useCameraPermissions, CameraView } from "expo-camera"
@@ -579,6 +580,7 @@ export default function ScanScreen() {
   const [selectedPreviewImage, setSelectedPreviewImage] = useState<string | null>(null)
   const [showLastScannedInFrame, setShowLastScannedInFrame] = useState(false)
   const [lastScannedImage, setLastScannedImage] = useState<string | null>(null)
+  const [refreshingCompanies, setRefreshingCompanies] = useState(false)
 
   const cameraRef = useRef<any>(null)
 
@@ -1024,6 +1026,12 @@ export default function ScanScreen() {
 
   // Render company selection screen
   if (step === "company") {
+    const handleRefreshCompanies = async () => {
+      setRefreshingCompanies(true)
+      await dispatch(fetchCompanies())
+      setRefreshingCompanies(false)
+    }
+
     return (
       <SafeAreaView style={styles.container}>
         <StatusBar style="dark" backgroundColor="#fff" translucent={false} hidden={false} />
@@ -1091,6 +1099,14 @@ export default function ScanScreen() {
             keyExtractor={(item) => String(item.id)}
             contentContainerStyle={styles.companiesList}
             showsVerticalScrollIndicator={false}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshingCompanies}
+                onRefresh={handleRefreshCompanies}
+                colors={['#6366F1']}
+                tintColor="#6366F1"
+              />
+            }
             ListEmptyComponent={
               companiesLoading ? (
                 <View style={styles.loadingContainer}>
@@ -1100,6 +1116,15 @@ export default function ScanScreen() {
               ) : (
                 <View style={styles.emptyContainer}>
                   <Text style={styles.emptyText}>No companies found</Text>
+                  <TouchableOpacity 
+                    style={styles.refreshButton} 
+                    onPress={handleRefreshCompanies}
+                    disabled={refreshingCompanies}
+                  >
+                    <Text style={styles.refreshButtonText}>
+                      {refreshingCompanies ? 'Refreshing...' : 'Refresh'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
               )
             }
@@ -2498,5 +2523,18 @@ const styles = StyleSheet.create({
     fontSize: 16,
     color: "#666",
     fontFamily: "Inter_400Regular",
+  },
+  refreshButton: {
+    marginTop: 16,
+    backgroundColor: "#6366F1",
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    borderRadius: 8,
+  },
+  refreshButtonText: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    textAlign: "center",
   },
 })
