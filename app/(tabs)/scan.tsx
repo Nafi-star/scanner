@@ -79,7 +79,7 @@ export default function ScanScreen() {
   const [step, setStep] = useState<"company" | "document" | "taxPeriod" | "scan">("company")
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null)
   const [transactionType, setTransactionType] = useState<DocumentCategory>("purchase")
-  const [documentSubtype, setDocumentSubtype] = useState<string | null>(null)
+  const [documentSubtype, setDocumentSubtype] = useState<string | null>("Invoice")
   const [selectedTaxPeriod, setSelectedTaxPeriod] = useState<number | null>(null)
 
   const [permission, requestPermission] = useCameraPermissions()

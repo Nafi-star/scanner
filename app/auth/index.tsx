@@ -39,10 +39,14 @@ export default function AuthScreen() {
         if (loginUser.fulfilled.match(resultAction)) {
           router.push('/(tabs)');
         } else if (loginUser.rejected.match(resultAction)) {
-          Alert.alert(
-            'Login Failed',
-            (resultAction.payload as string) || 'Invalid username or password'
-          );
+          const errorMessage = resultAction.payload as string;
+
+          // Show specific message if it's a network issue
+          if (errorMessage?.toLowerCase().includes('network error')) {
+            Alert.alert('No Internet', 'You are offline. Please connect to the internet.');
+          } else {
+            Alert.alert('Login Failed', errorMessage || 'Invalid username or password');
+          }
         }
       } catch (error) {
         Alert.alert('Error', 'An unexpected error occurred');

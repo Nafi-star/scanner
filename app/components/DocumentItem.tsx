@@ -65,6 +65,15 @@ export default function DocumentItem({
         hour12: true,
       })
     : null
+   
+  const sentDate = document.sentAt
+    ? new Date(document.sentAt).toLocaleDateString([], {
+        year: 'numeric',
+        month: 'short', // or 'long' or '2-digit'
+        day: '2-digit',
+      })
+    : null
+   
 
   const documentSize = document.documentSize || "1.2 MB"
   const documentStatus = document.status || {
@@ -120,7 +129,7 @@ export default function DocumentItem({
               {isSent && sentTime && (
                 <View style={styles.sentInfoRow}>
                   <Ionicons name="time-outline" size={12} color="#28a745" />
-                  <Text style={styles.sentTimeText}>Sent at {sentTime}</Text>
+                  <Text style={styles.sentTimeText}>Sent at {sentDate} {sentTime}</Text>
                 </View>
               )}
 
