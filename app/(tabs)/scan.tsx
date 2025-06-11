@@ -56,8 +56,8 @@ interface ScannedDocument {
 
 // Document types
 const DOCUMENT_TYPES = {
-  purchase: ["Invoice", "Bill", "General", "WH1", "WH2"],
-  sale: ["Invoice", "Bill", "General", "GV1", "GV2"],
+  purchase: ["Invoice", "General", "WH1", "WH2"],
+  sale: ["Invoice", "General", "GV1", "GV2"],
   other: Object.values(OtherDocumentType),
 }
 
@@ -87,10 +87,13 @@ export default function ScanScreen() {
   const [isScanning, setIsScanning] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [cropMode, setCropMode] = useState(false)
+  const [flashMode, setFlashMode] = useState<"off" | "on" | "auto" | "torch">("off")
 
   // Enhanced cropping state
   const [cropModalVisible, setCropModalVisible] = useState(false)
   const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null)
+
+  const [showCropConfirmation, setShowCropConfirmation] = useState(false)
 
   // Professional Crop Interface Component - IMPROVED VERSION
   const CropModal = ({ visible, imageUri, onApply, onCancel }: any) => {
@@ -331,6 +334,9 @@ export default function ScanScreen() {
 
         onApply(markedResult)
         setIsApplying(false)
+
+        // Show confirmation button after cropping
+        setShowCropConfirmation(true)
       } catch (error) {
         console.error("Crop error:", error)
         Alert.alert("Crop Error", "Failed to crop image. Please try again.")
@@ -563,11 +569,15 @@ export default function ScanScreen() {
     setCropModalVisible(false)
     setImageDimensions(null) // Reset to recalculate
 
-    // Auto-close preview and return to camera after a brief delay
-    setTimeout(() => {
-      setPreviewVisible(false)
-      setSelectedPreviewImage(null)
-    }, 500)
+    // Show confirmation button after cropping
+    setShowCropConfirmation(true)
+  }
+
+  const handleConfirmCrop = () => {
+    // Hide confirmation and close preview
+    setShowCropConfirmation(false)
+    setPreviewVisible(false)
+    setSelectedPreviewImage(null)
   }
 
   const handleCropCancel = () => {
@@ -714,6 +724,23 @@ export default function ScanScreen() {
     }
   }
 
+  const toggleFlash = () => {
+    setFlashMode((prev) => {
+      switch (prev) {
+        case "off":
+          return "on"
+        case "on":
+          return "torch"
+        case "torch":
+          return "auto"
+        case "auto":
+          return "off"
+        default:
+          return "off"
+      }
+    })
+  }
+
   // Take a picture with the camera
   const takePicture = async () => {
     if (!cameraRef.current || showLastScannedInFrame) return
@@ -724,6 +751,7 @@ export default function ScanScreen() {
       const photo = await cameraRef.current.takePictureAsync({
         quality: 0.9,
         exif: true,
+        flash: flashMode,
       })
 
       const newDocument: ScannedDocument = {
@@ -999,6 +1027,7 @@ export default function ScanScreen() {
     setSelectedPreviewImage(imageUri)
     setPreviewVisible(true)
     setCropMode(false) // Reset crop mode when opening preview
+    setShowCropConfirmation(false) // Reset confirmation state
   }
 
   // Camera Permission Check
@@ -1103,7 +1132,7 @@ export default function ScanScreen() {
               <RefreshControl
                 refreshing={refreshingCompanies}
                 onRefresh={handleRefreshCompanies}
-                colors={['#6366F1']}
+                colors={["#6366F1"]}
                 tintColor="#6366F1"
               />
             }
@@ -1116,14 +1145,12 @@ export default function ScanScreen() {
               ) : (
                 <View style={styles.emptyContainer}>
                   <Text style={styles.emptyText}>No companies found</Text>
-                  <TouchableOpacity 
-                    style={styles.refreshButton} 
+                  <TouchableOpacity
+                    style={styles.refreshButton}
                     onPress={handleRefreshCompanies}
                     disabled={refreshingCompanies}
                   >
-                    <Text style={styles.refreshButtonText}>
-                      {refreshingCompanies ? 'Refreshing...' : 'Refresh'}
-                    </Text>
+                    <Text style={styles.refreshButtonText}>{refreshingCompanies ? "Refreshing..." : "Refresh"}</Text>
                   </TouchableOpacity>
                 </View>
               )
@@ -1350,7 +1377,7 @@ export default function ScanScreen() {
   return (
     <View style={styles.cameraContainer}>
       <StatusBar style="dark" backgroundColor="#fff" translucent={false} hidden={false} />
-      <CameraView ref={cameraRef} style={styles.camera} type={cameraType} />
+      <CameraView ref={cameraRef} style={styles.camera} type={cameraType} flash={flashMode} />
 
       <View style={styles.uiContainer}>
         <SafeAreaView style={styles.cameraHeader}>
@@ -1369,6 +1396,32 @@ export default function ScanScreen() {
               </Text>
             </View>
           </View>
+
+          <TouchableOpacity
+            style={[
+              styles.headerButton,
+              flashMode === "off"
+                ? {}
+                : flashMode === "on"
+                  ? styles.flashButtonOn
+                  : flashMode === "torch"
+                    ? styles.flashButtonTorch
+                    : styles.flashButtonAuto,
+            ]}
+            onPress={toggleFlash}
+          >
+            <Ionicons
+              name={
+                flashMode === "off"
+                  ? "flash-off-outline"
+                  : flashMode === "torch"
+                    ? "flashlight-outline"
+                    : "flash-outline"
+              }
+              size={24}
+              color="#fff"
+            />
+          </TouchableOpacity>
         </SafeAreaView>
 
         <View style={styles.scanFrameContainer}>
@@ -1535,6 +1588,14 @@ export default function ScanScreen() {
             <TouchableOpacity onPress={openCropInterface} style={styles.rotationControlButton}>
               <Ionicons name="crop-outline" size={24} color="#fff" />
             </TouchableOpacity>
+
+            {/* Show confirmation button only after cropping */}
+            {showCropConfirmation && (
+              <TouchableOpacity style={styles.cropConfirmationButton} onPress={handleConfirmCrop}>
+                <Ionicons name="checkmark-circle" size={24} color="#fff" />
+                <Text style={styles.cropConfirmationText}>Done</Text>
+              </TouchableOpacity>
+            )}
           </View>
 
           {selectedPreviewImage && (
@@ -1578,6 +1639,7 @@ export default function ScanScreen() {
                       setSelectedPreviewImage(
                         scannedDocuments[currentIndex - 1].editedUri || scannedDocuments[currentIndex - 1].imageUri,
                       )
+                      setShowCropConfirmation(false) // Reset confirmation when navigating
                     }
                   }
                 }}
@@ -1596,6 +1658,7 @@ export default function ScanScreen() {
                       setSelectedPreviewImage(
                         scannedDocuments[currentIndex + 1].editedUri || scannedDocuments[currentIndex + 1].imageUri,
                       )
+                      setShowCropConfirmation(false) // Reset confirmation when navigating
                     }
                   }
                 }}
@@ -2536,5 +2599,31 @@ const styles = StyleSheet.create({
     fontSize: 14,
     fontFamily: "Inter_600SemiBold",
     textAlign: "center",
+  },
+  cropConfirmationButton: {
+    flexDirection: "row",
+    alignItems: "center",
+    backgroundColor: "rgba(16, 185, 129, 0.8)",
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 22,
+    marginLeft: 10,
+    minWidth: 80,
+    justifyContent: "center",
+  },
+  cropConfirmationText: {
+    color: "#fff",
+    fontSize: 14,
+    fontFamily: "Inter_600SemiBold",
+    marginLeft: 4,
+  },
+  flashButtonOn: {
+    backgroundColor: "rgba(255, 215, 0, 0.8)", // Gold for ON
+  },
+  flashButtonTorch: {
+    backgroundColor: "rgba(255, 140, 0, 0.8)", // Orange for TORCH
+  },
+  flashButtonAuto: {
+    backgroundColor: "rgba(0, 191, 255, 0.8)", // Blue for AUTO
   },
 })

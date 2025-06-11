@@ -110,6 +110,15 @@ export default function DocumentsScreen() {
   const [sendingDocumentId, setSendingDocumentId] = useState<string | null>(null)
   const [collapsedCompanies, setCollapsedCompanies] = useState<number[]>([])
 
+  // Add these state variables after the existing useState declarations
+const [backPressCount, setBackPressCount] = useState(0);
+const backPressTimer = useRef(null);
+
+// Add this function before the useFocusEffect hook
+const handleDoubleBackPress = () => {
+    BackHandler.exitApp();       
+};
+
   // User data
   const [USER, setUser] = useState<User | null>(null)
 
@@ -170,13 +179,19 @@ export default function DocumentsScreen() {
         }
 
         // Prevent back navigation completely - stay on documents screen
-        return true // Always prevent default back action
+        return handleDoubleBackPress();// Always prevent default back action
       }
 
       // Add event listener for Android back button
       const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress)
 
-      return () => subscription.remove()
+      return () => {
+        subscription.remove();
+        if (backPressTimer.current) {
+          clearTimeout(backPressTimer.current);
+        }
+      };
+      
     }, [
       intentActive,
       selectionMode,
