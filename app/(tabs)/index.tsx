@@ -116,7 +116,20 @@ const backPressTimer = useRef(null);
 
 // Add this function before the useFocusEffect hook
 const handleDoubleBackPress = () => {
-    BackHandler.exitApp();       
+  if (backPressCount === 0) {
+      setBackPressCount(1);
+      // Set a timer to reset the count after a short delay (e.g., 2 seconds)
+      backPressTimer.current = setTimeout(() => {
+          setBackPressCount(0);
+      }, 2000);
+      // No alert here, simply allow the first press to be "caught"
+      return true; // Prevent default back action on first press
+  } else {
+      // If back is pressed a second time within the timer, exit the app
+      clearTimeout(backPressTimer.current);
+      BackHandler.exitApp();
+      return true; // Prevent default back action
+  }
 };
 
   // User data
@@ -126,85 +139,88 @@ const handleDoubleBackPress = () => {
   const actionSheetAnimation = useRef(new Animated.Value(height)).current
   const companyActionSheetAnimation = useRef(new Animated.Value(height)).current
 
-  // Handle Android back button
-  useFocusEffect(
-    useCallback(() => {
-      const onBackPress = () => {
-        // If intent is active (document is being opened), prevent back navigation
-        if (intentActive) {
-          return true // Prevent default back action
-        }
-
-        // If in selection mode, exit selection mode instead of going back
-        if (selectionMode) {
-          setSelectionMode(false)
-          setSelectedDocuments([])
-          return true // Prevent default back action
-        }
-
-        // If any modal is open, close it instead of going back
-        if (actionSheetVisible) {
-          setActionSheetVisible(false)
-          return true
-        }
-
-        if (companyActionSheetVisible) {
-          setCompanyActionSheetVisible(false)
-          return true
-        }
-
-        if (deleteModalVisible) {
-          setDeleteModalVisible(false)
-          return true
-        }
-
-        if (renameModalVisible) {
-          setRenameModalVisible(false)
-          return true
-        }
-
-        if (showProgressModal) {
-          // Don't allow back during progress
-          return true
-        }
-
-        if (companyDeleteModalVisible) {
-          setCompanyDeleteModalVisible(false)
-          return true
-        }
-
-        // If sending is in progress, prevent back navigation
-        if (isSending || batchSendingInProgress) {
-          return true
-        }
-
-        // Prevent back navigation completely - stay on documents screen
-        return handleDoubleBackPress();// Always prevent default back action
+// Modify the useFocusEffect hook as follows:
+useFocusEffect(
+  useCallback(() => {
+    const onBackPress = () => {
+      // If intent is active (document is being opened), prevent back navigation
+      if (intentActive) {
+        return true // Prevent default back action
       }
 
-      // Add event listener for Android back button
-      const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress)
+      // If in selection mode, exit selection mode instead of going back
+      if (selectionMode) {
+        setSelectionMode(false)
+        setSelectedDocuments([])
+        return true // Prevent default back action
+      }
 
-      return () => {
-        subscription.remove();
-        if (backPressTimer.current) {
-          clearTimeout(backPressTimer.current);
-        }
-      };
-      
-    }, [
-      intentActive,
-      selectionMode,
-      actionSheetVisible,
-      companyActionSheetVisible,
-      deleteModalVisible,
-      renameModalVisible,
-      showProgressModal,
-      companyDeleteModalVisible,
-      isSending,
-      batchSendingInProgress,
-    ]),
-  )
+      // If any modal is open, close it instead of going back
+      if (actionSheetVisible) {
+        setActionSheetVisible(false)
+        return true
+      }
+
+      if (companyActionSheetVisible) {
+        setCompanyActionSheetVisible(false)
+        return true
+      }
+
+      if (deleteModalVisible) {
+        setDeleteModalVisible(false)
+        return true
+      }
+
+      if (renameModalVisible) {
+        setRenameModalVisible(false)
+        return true
+      }
+
+      if (showProgressModal) {
+        // Don't allow back during progress
+        return true
+      }
+
+      if (companyDeleteModalVisible) {
+        setCompanyDeleteModalVisible(false)
+        return true
+      }
+
+      // If sending is in progress, prevent back navigation
+      if (isSending || batchSendingInProgress) {
+        return true
+      }
+
+      // Implement double back press to exit
+      return handleDoubleBackPress();
+    }
+
+    // Add event listener for Android back button
+    const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress)
+
+    return () => {
+      subscription.remove();
+      // Clear the timer when the screen loses focus to prevent unexpected behavior
+      if (backPressTimer.current) {
+        clearTimeout(backPressTimer.current);
+      }
+      setBackPressCount(0); // Reset count when leaving screen
+    };
+    
+  }, [
+    intentActive,
+    selectionMode,
+    actionSheetVisible,
+    companyActionSheetVisible,
+    deleteModalVisible,
+    renameModalVisible,
+    showProgressModal,
+    companyDeleteModalVisible,
+    isSending,
+    batchSendingInProgress,
+    backPressCount, // Add backPressCount to dependencies
+  ]),
+)
 
   // Load user data
   useEffect(() => {
@@ -1578,6 +1594,20 @@ const handleDoubleBackPress = () => {
         setShowProgressModal(false)
         return
       }
+
+      // NEW VALIDATION: Check if all documents belong to the same company
+    const uniqueCompanyIds = new Set(docsToSend.map((doc) => doc.companyId))
+    if (uniqueCompanyIds.size > 1) {
+      Alert.alert(
+        "Invalid Selection",
+        "Documents from different companies cannot be sent in the same batch. Please select documents for only one company at a time.",
+        [{ text: "OK" }],
+      )
+      setShowProgressModal(false)
+      setBatchSendingInProgress(false)
+      return // Stop processing
+    }
+    // END NEW VALIDATION
 
       // Validate that all documents have valid company IDs
       const docsWithoutCompanyId = docsToSend.filter((doc) => !doc.companyId || doc.companyId === 0)

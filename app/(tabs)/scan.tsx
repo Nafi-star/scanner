@@ -87,8 +87,7 @@ export default function ScanScreen() {
   const [isScanning, setIsScanning] = useState(false)
   const [isProcessing, setIsProcessing] = useState(false)
   const [cropMode, setCropMode] = useState(false)
-  const [flashMode, setFlashMode] = useState<"off" | "on" | "auto" | "torch">("off")
-
+  const [flashMode, setFlashMode] = useState<"off" | "on">("off")
   // Enhanced cropping state
   const [cropModalVisible, setCropModalVisible] = useState(false)
   const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null)
@@ -725,20 +724,7 @@ export default function ScanScreen() {
   }
 
   const toggleFlash = () => {
-    setFlashMode((prev) => {
-      switch (prev) {
-        case "off":
-          return "on"
-        case "on":
-          return "torch"
-        case "torch":
-          return "auto"
-        case "auto":
-          return "off"
-        default:
-          return "off"
-      }
-    })
+    setFlashMode((prev) => (prev === "off" ? "on" : "off")) // Simple toggle between on/off
   }
 
   // Take a picture with the camera
@@ -1398,25 +1384,19 @@ export default function ScanScreen() {
           </View>
 
           <TouchableOpacity
-            style={[
-              styles.headerButton,
-              flashMode === "off"
-                ? {}
-                : flashMode === "on"
-                  ? styles.flashButtonOn
-                  : flashMode === "torch"
-                    ? styles.flashButtonTorch
-                    : styles.flashButtonAuto,
-            ]}
-            onPress={toggleFlash}
+              style={[
+                styles.headerButton,
+                flashMode === "off"
+                  ? {}
+                  : styles.flashButtonOn, // Only apply flashButtonOn when 'on'
+              ]}
+              onPress={toggleFlash}
           >
-            <Ionicons
+       <Ionicons
               name={
                 flashMode === "off"
                   ? "flash-off-outline"
-                  : flashMode === "torch"
-                    ? "flashlight-outline"
-                    : "flash-outline"
+                  : "flash-outline" // Only 'flash-outline' for 'on' mode
               }
               size={24}
               color="#fff"
@@ -2619,11 +2599,5 @@ const styles = StyleSheet.create({
   },
   flashButtonOn: {
     backgroundColor: "rgba(255, 215, 0, 0.8)", // Gold for ON
-  },
-  flashButtonTorch: {
-    backgroundColor: "rgba(255, 140, 0, 0.8)", // Orange for TORCH
-  },
-  flashButtonAuto: {
-    backgroundColor: "rgba(0, 191, 255, 0.8)", // Blue for AUTO
   },
 })
