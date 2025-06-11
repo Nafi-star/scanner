@@ -768,11 +768,11 @@ export default function DocumentsScreen() {
           }
         }
 
-        let thumbnail = "https://images.unsplash.com/photo-1618005182384-a83a8bd57fbe?w=300"
+        let thumbnail = "https://firebasestorage.googleapis.com/v0/b/dawaafinder-files.appspot.com/o/Group%2017(1).png?alt=media&token=69355b6f-08d8-4813-b31e-22eef97414b3"
         if (documentType === "sale") {
-          thumbnail = "https://images.unsplash.com/photo-1586769852044-692d6e3703f0?w=300"
+          thumbnail = "https://firebasestorage.googleapis.com/v0/b/dawaafinder-files.appspot.com/o/Group%2018(1).png?alt=media&token=1c0592ac-66c3-4ce0-abda-3340186fe236"
         } else if (documentType === "others") {
-          thumbnail = "https://images.unsplash.com/photo-1554224155-6726b3ff858f?w=300"
+          thumbnail = "https://firebasestorage.googleapis.com/v0/b/dawaafinder-files.appspot.com/o/Group%2019(1).png?alt=media&token=adb2f4d8-eed3-46b7-bd8b-5e2e743de12f"
         }
 
         const id = `pdf-${directoryPath}-${file}`
