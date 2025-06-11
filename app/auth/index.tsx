@@ -45,7 +45,8 @@ export default function AuthScreen() {
           if (errorMessage?.toLowerCase().includes('network error')) {
             Alert.alert('No Internet', 'You are offline. Please connect to the internet.');
           } else {
-            Alert.alert('Login Failed', errorMessage || 'Invalid username or password');
+            // Alert.alert('Login Failed', errorMessage || 'Invalid username or password');
+            Alert.alert('Login Failed .Try Again!');
           }
         }
       } catch (error) {
