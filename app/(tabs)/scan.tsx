@@ -625,7 +625,8 @@ export default function ScanScreen() {
 
   // Fetch companies when component mounts
   useEffect(() => {
-    dispatch(fetchCompanies())
+   const companiesID = dispatch(fetchCompanies())
+   console.log('COMMMS',companiesID)
   }, [dispatch])
 
   // Hide tab bar when this screen is focused
@@ -807,14 +808,15 @@ export default function ScanScreen() {
       setIsSaving(true)
 
       const company = companies.find((c) => String(c.id) === selectedCompany)
-      console.log("WHILLLLLL SAVING", company)
+      console.log("WHILLLLLL SAVING", companies)
+      console.log('COMANY',company)
       let companyName = "Unknown"
       let companyId = undefined
 
       if (company) {
         companyName = company.org_name.replace(/\s+/g, "_")
         console.log("COOOM NAMEEE", companyName)
-        companyId = company.id
+        companyId = company?.businesses[0].id
         console.log("COOOM ID", companyId)
       }
 
