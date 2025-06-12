@@ -1,7 +1,7 @@
 {
   "expo": {
-    "name": "TRMS Scanner",
-    "slug": "trms-scanner",
+    "name": "Document Scanner",
+    "slug": "document-scanner",
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/images/scanner.png",

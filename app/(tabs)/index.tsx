@@ -1283,7 +1283,7 @@ useFocusEffect(
           name: `${companyName} - ${transactionType} Upload (${uploadedFiles.length} files)`,
           files: uploadedFiles,
           transaction_type: transactionType,
-          service_type: "Services",
+          service_type: "Goods",
           business_id: numericCompanyId, // Use the validated numeric company ID
           amount: "0",
           vat: "0",
@@ -1399,7 +1399,7 @@ useFocusEffect(
           },
         ],
         transaction_type: document.documentType === "sale" ? "Sales" : "Purchase",
-        service_type: "Services",
+        service_type: "Goods",
         business_id: companyId,
         amount: "0",
         vat: "0",
