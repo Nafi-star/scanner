@@ -22,7 +22,7 @@ export default function SplashScreen() {
           source={require('@/assets/images/scanner.png')}
           style={styles.logo}
         />
-        <Text style={styles.appName}>Document Scanner</Text>
+        <Text style={styles.appName}>TRMS Scanner</Text>
       </View>
     </View>
   )

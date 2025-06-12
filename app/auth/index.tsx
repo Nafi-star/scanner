@@ -20,6 +20,8 @@ import { useDispatch } from 'react-redux';
 import { loginUser } from '@/store/slices/authSlice';
 import type { AppDispatch } from '@/store/store';
 import { StatusBar } from 'expo-status-bar';
+import { useNetworkStatus } from '@/hooks/useNetworkStatus';
+import { isOnline } from '../utils/networkUtils';
 
 export default function AuthScreen() {
   const router = useRouter();
@@ -27,50 +29,90 @@ export default function AuthScreen() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [isLoading, setIsLoading] = useState(false);
-  const [showPassword, setShowPassword] = useState(false); 
+  const [showPassword, setShowPassword] = useState(false);
+  
+  const { isOnline: isNetworkOnline } = useNetworkStatus();
+
+  const showOfflineAlert = () => {
+    Alert.alert(
+      'No Internet Connection',
+      'You are currently offline. Please check your internet connection and try again.',
+      [
+        {
+          text: 'OK',
+          style: 'default'
+        }
+      ]
+    );
+  };
 
   const handleLogin = async () => {
-    if (username && password) {
-      setIsLoading(true);
-      try {
-        const resultAction = await dispatch(loginUser({ username, password }));
-        console.log('REEEEE', resultAction);
-
-        if (loginUser.fulfilled.match(resultAction)) {
-          router.push('/(tabs)');
-        } else if (loginUser.rejected.match(resultAction)) {
-          const errorMessage = resultAction.payload as string;
-
-          // Show specific message if it's a network issue
-          if (errorMessage?.toLowerCase().includes('network error')) {
-            Alert.alert('No Internet', 'You are offline. Please connect to the internet.');
-          } else {
-            // Alert.alert('Login Failed', errorMessage || 'Invalid username or password');
-            Alert.alert('Login Failed .Try Again!');
-          }
-        }
-      } catch (error) {
-        Alert.alert('Error', 'An unexpected error occurred');
-        console.error('Login error:', error);
-      } finally {
-        setIsLoading(false);
-      }
-    } else {
+    if (!username || !password) {
       Alert.alert(
         'Missing Information',
         'Please enter both username and password'
       );
+      return;
+    }
+
+    // Check network connectivity before attempting login
+    const networkOnline = await isOnline();
+    if (!networkOnline) {
+      showOfflineAlert();
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const resultAction = await dispatch(loginUser({ username, password }));
+      console.log('Login result:', resultAction);
+
+      if (loginUser.fulfilled.match(resultAction)) {
+        router.push('/(tabs)');
+      } else if (loginUser.rejected.match(resultAction)) {
+        // Check network status again in case connection was lost during request
+        const stillOnline = await isOnline();
+        if (!stillOnline) {
+          showOfflineAlert();
+        } else {
+          // Handle other login errors
+          Alert.alert(
+            'Login Failed',
+            'Invalid username or password. Please try again.'
+          );
+        }
+      }
+    } catch (error) {
+      // Check if it's a network error
+      const networkOnline = await isOnline();
+      if (!networkOnline) {
+        showOfflineAlert();
+      } else {
+        Alert.alert('Error', 'An unexpected error occurred');
+      }
+      console.error('Login error:', error);
+    } finally {
+      setIsLoading(false);
     }
   };
 
   return (
     <SafeAreaView style={styles.container}>
-           <StatusBar
+      <StatusBar
         style="dark" 
         backgroundColor="#fff" 
         translucent={false}
         hidden={false}
       />
+      
+      {/* Network Status Indicator */}
+      {!isNetworkOnline && (
+        <View style={styles.offlineIndicator}>
+          <Ionicons name="wifi-outline" size={16} color="#fff" />
+          <Text style={styles.offlineText}>No Internet Connection</Text>
+        </View>
+      )}
+
       <KeyboardAvoidingView
         behavior={Platform.OS === 'ios' ? 'padding' : 'height'}
         style={styles.keyboardAvoidingView}
@@ -93,23 +135,25 @@ export default function AuthScreen() {
                   value={username}
                   onChangeText={setUsername}
                   autoCapitalize="none"
+                  editable={!isLoading}
                 />
                 <View style={styles.passwordInputContainer}>
                   <TextInput
-                    style={[styles.input, { flex: 1, paddingRight: 0 }]} // Make input take available space and remove right padding
+                    style={[styles.input, { flex: 1, paddingRight: 0 }]}
                     placeholder="Password"
                     value={password}
                     onChangeText={setPassword}
-                    secureTextEntry={!showPassword} // Toggle secureTextEntry
+                    secureTextEntry={!showPassword}
+                    editable={!isLoading}
                   />
                   <TouchableOpacity
                     onPress={() => setShowPassword(!showPassword)}
                     style={styles.passwordToggle}
+                    disabled={isLoading}
                   >
-                    {showPassword ? ( // Show Eye icon when password is NOT shown (hidden)
+                    {showPassword ? (
                       <Ionicons name="eye-outline" size={24} color="#666" />
                     ) : (
-                      // Show EyeOff icon when password IS shown (visible)
                       <Ionicons name="eye-off-outline" size={24} color="#666" />
                     )}
                   </TouchableOpacity>
@@ -147,6 +191,20 @@ const styles = StyleSheet.create({
   },
   scrollContainer: {
     flexGrow: 1,
+  },
+  offlineIndicator: {
+    backgroundColor: '#FF3B30',
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 8,
+    paddingHorizontal: 16,
+  },
+  offlineText: {
+    color: '#fff',
+    fontSize: 14,
+    fontFamily: 'Inter_500Medium',
+    marginLeft: 8,
   },
   header: {
     width: '100%',
@@ -203,12 +261,12 @@ const styles = StyleSheet.create({
     width: '100%',
   },
   passwordInputContainer: {
-    flexDirection: 'row', // Arrange children in a row
-    alignItems: 'center', // Vertically center items
+    flexDirection: 'row',
+    alignItems: 'center',
     backgroundColor: '#f5f5f5',
     borderRadius: 12,
     width: '100%',
-    paddingRight: 10, // Add padding to the right for the icon
+    paddingRight: 10,
   },
   passwordToggle: {
     padding: 8,

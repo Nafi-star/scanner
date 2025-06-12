@@ -48,10 +48,11 @@ export default function TabLayout() {
         }}
       />
       <Tabs.Screen
-        name="settings"
+        name="business-profile"
         options={{
-          title: "Settings",
-          tabBarIcon: ({ color }) => <Ionicons name="settings-outline" size={iconSize} color={color} />,
+          title: "Business",
+          headerTitle: "Profile",
+          tabBarIcon: ({ color }) => <Ionicons name="business-outline" size={iconSize} color={color} />,
         }}
       />
     </Tabs>

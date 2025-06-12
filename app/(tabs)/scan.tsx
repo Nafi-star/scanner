@@ -42,6 +42,16 @@ import AsyncStorage from "@react-native-async-storage/async-storage"
 
 const { width, height } = Dimensions.get("window")
 
+// Device-independent constants for cropping
+const CROP_CONSTANTS = {
+  MIN_CROP_SIZE: Math.min(width, height) * 0.1, // 10% of smaller dimension
+  HANDLE_SIZE: 24, // Fixed handle size
+  HANDLE_TOUCH_AREA: 44, // Minimum touch target size
+  GRID_LINE_WIDTH: 1,
+  BORDER_WIDTH: 2,
+  CORNER_SIZE: 20,
+}
+
 // Define a type for scanned documents
 interface ScannedDocument {
   id: string
@@ -51,10 +61,10 @@ interface ScannedDocument {
   expandedText?: boolean
   parsedData?: DocumentData
   editedUri?: string
-  hasCheckmark?: boolean // New field to track if document has been processed
+  hasCheckmark?: boolean
 }
 
-// Document types
+// Document types with Invoice as default
 const DOCUMENT_TYPES = {
   purchase: ["Invoice", "General", "WH1", "WH2"],
   sale: ["Invoice", "General", "GV1", "GV2"],
@@ -75,11 +85,11 @@ export default function ScanScreen() {
     loading: companiesLoading = false,
   } = useSelector((state: RootState) => state.bussiness)
 
-  // State for selection flow
+  // State for selection flow - Set Invoice as default for purchase and sale
   const [step, setStep] = useState<"company" | "document" | "taxPeriod" | "scan">("company")
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null)
   const [transactionType, setTransactionType] = useState<DocumentCategory>("purchase")
-  const [documentSubtype, setDocumentSubtype] = useState<string | null>("Invoice")
+  const [documentSubtype, setDocumentSubtype] = useState<string | null>("Invoice") // Default to Invoice
   const [selectedTaxPeriod, setSelectedTaxPeriod] = useState<number | null>(null)
 
   const [permission, requestPermission] = useCameraPermissions()
@@ -88,13 +98,13 @@ export default function ScanScreen() {
   const [isProcessing, setIsProcessing] = useState(false)
   const [cropMode, setCropMode] = useState(false)
   const [flashMode, setFlashMode] = useState<"off" | "on">("off")
-  // Enhanced cropping state
+  
+  // Enhanced cropping state with device-independent calculations
   const [cropModalVisible, setCropModalVisible] = useState(false)
   const [imageDimensions, setImageDimensions] = useState<{ width: number; height: number } | null>(null)
-
   const [showCropConfirmation, setShowCropConfirmation] = useState(false)
 
-  // Professional Crop Interface Component - IMPROVED VERSION
+  // Device-independent Professional Crop Interface Component
   const CropModal = ({ visible, imageUri, onApply, onCancel }: any) => {
     const [localImageDimensions, setLocalImageDimensions] = useState<{ width: number; height: number } | null>(null)
     const [imageScale, setImageScale] = useState(1)
@@ -104,10 +114,12 @@ export default function ScanScreen() {
     const [dragType, setDragType] = useState<string | null>(null)
     const [isApplying, setIsApplying] = useState(false)
 
+    // Device-independent container dimensions
     const cropContainerHeight = height * 0.75
     const cropContainerWidth = width
+    const safeAreaPadding = Math.max(width, height) * 0.02 // 2% of larger dimension
 
-    // Initialize image and crop area
+    // Initialize image and crop area with device-independent calculations
     useEffect(() => {
       if (imageUri && visible) {
         Image.getSize(
@@ -115,22 +127,27 @@ export default function ScanScreen() {
           (imgWidth, imgHeight) => {
             setLocalImageDimensions({ width: imgWidth, height: imgHeight })
 
-            // Calculate scale to fit image in container
-            const scaleX = cropContainerWidth / imgWidth
-            const scaleY = cropContainerHeight / imgHeight
-            const scale = Math.min(scaleX, scaleY, 1)
+            // Device-independent scale calculation
+            const availableWidth = cropContainerWidth - (safeAreaPadding * 2)
+            const availableHeight = cropContainerHeight - (safeAreaPadding * 2)
+            
+            const scaleX = availableWidth / imgWidth
+            const scaleY = availableHeight / imgHeight
+            const scale = Math.min(scaleX, scaleY, 1) // Never scale up
             setImageScale(scale)
 
-            // Center the image
+            // Center the image with device-independent positioning
             const scaledWidth = imgWidth * scale
             const scaledHeight = imgHeight * scale
             const centerX = (cropContainerWidth - scaledWidth) / 2
             const centerY = (cropContainerHeight - scaledHeight) / 2
             setImagePosition({ x: centerX, y: centerY })
 
-            // Set initial crop area (80% of image, centered)
-            const cropWidth = scaledWidth * 0.8
-            const cropHeight = scaledHeight * 0.6
+            // Set initial crop area with device-independent sizing
+            const cropWidthRatio = 0.8 // 80% of image width
+            const cropHeightRatio = 0.6 // 60% of image height
+            const cropWidth = scaledWidth * cropWidthRatio
+            const cropHeight = scaledHeight * cropHeightRatio
             const cropX = centerX + (scaledWidth - cropWidth) / 2
             const cropY = centerY + (scaledHeight - cropHeight) / 2
 
@@ -146,9 +163,9 @@ export default function ScanScreen() {
           },
         )
       }
-    }, [imageUri, visible])
+    }, [imageUri, visible, cropContainerWidth, cropContainerHeight, safeAreaPadding])
 
-    // Image pan responder (for moving the image)
+    // Device-independent image pan responder
     const imagePanResponder = PanResponder.create({
       onStartShouldSetPanResponder: (evt, gestureState) => {
         return !isDragging
@@ -172,7 +189,7 @@ export default function ScanScreen() {
       },
     })
 
-    // Crop area center pan responder (for moving the crop area)
+    // Device-independent crop area center pan responder
     const cropCenterPanResponder = PanResponder.create({
       onStartShouldSetPanResponder: () => true,
       onMoveShouldSetPanResponder: () => true,
@@ -195,7 +212,7 @@ export default function ScanScreen() {
       },
     })
 
-    // Create edge and corner pan responders
+    // Device-independent resize pan responders
     const createResizePanResponder = (type: string) =>
       PanResponder.create({
         onStartShouldSetPanResponder: () => true,
@@ -207,7 +224,7 @@ export default function ScanScreen() {
         onPanResponderMove: (_, gesture) => {
           if (dragType === type) {
             setCropArea((prev) => {
-              const minSize = 50
+              const minSize = CROP_CONSTANTS.MIN_CROP_SIZE
               let newArea = { ...prev }
 
               switch (type) {
@@ -294,6 +311,7 @@ export default function ScanScreen() {
         },
       })
 
+    // Device-independent crop application
     const handleApplyCrop = async () => {
       if (!localImageDimensions || !imageUri) return
 
@@ -301,17 +319,25 @@ export default function ScanScreen() {
         setIsApplying(true)
         const scaleToOriginal = 1 / imageScale
 
-        // Crop coordinates relative to the image position
+        // Calculate crop coordinates relative to the original image
         const relativeX = Math.max(0, (cropArea.x - imagePosition.x) * scaleToOriginal)
         const relativeY = Math.max(0, (cropArea.y - imagePosition.y) * scaleToOriginal)
         const relativeWidth = cropArea.width * scaleToOriginal
         const relativeHeight = cropArea.height * scaleToOriginal
 
-        // Ensure coordinates are within image bounds
+        // Ensure coordinates are within image bounds with device-independent validation
         const finalX = Math.max(0, Math.min(relativeX, localImageDimensions.width))
         const finalY = Math.max(0, Math.min(relativeY, localImageDimensions.height))
         const finalWidth = Math.min(relativeWidth, localImageDimensions.width - finalX)
         const finalHeight = Math.min(relativeHeight, localImageDimensions.height - finalY)
+
+        // Ensure minimum crop size in original image coordinates
+        const minOriginalSize = Math.min(localImageDimensions.width, localImageDimensions.height) * 0.1
+        if (finalWidth < minOriginalSize || finalHeight < minOriginalSize) {
+          Alert.alert("Crop Error", "Crop area is too small. Please select a larger area.")
+          setIsApplying(false)
+          return
+        }
 
         const result = await ImageManipulator.manipulateAsync(
           imageUri,
@@ -361,7 +387,7 @@ export default function ScanScreen() {
 
           {/* Crop Container */}
           <View style={[styles.cropContainer, { height: cropContainerHeight }]}>
-            {/* Single Image Layer with proper positioning */}
+            {/* Image Layer with device-independent positioning */}
             {imageUri && localImageDimensions && (
               <View
                 style={[
@@ -438,7 +464,7 @@ export default function ScanScreen() {
               />
             </View>
 
-            {/* Crop Area Controls */}
+            {/* Device-independent Crop Area Controls */}
             <View
               style={[
                 styles.cropAreaBox,
@@ -461,7 +487,7 @@ export default function ScanScreen() {
               {/* Center drag area */}
               <View style={styles.cropCenterArea} {...cropCenterPanResponder.panHandlers} />
 
-              {/* Corner Handles */}
+              {/* Device-independent Corner Handles */}
               <View
                 style={[styles.cornerHandle, styles.topLeft]}
                 {...createResizePanResponder("topLeft").panHandlers}
@@ -479,7 +505,7 @@ export default function ScanScreen() {
                 {...createResizePanResponder("bottomRight").panHandlers}
               />
 
-              {/* Edge Handles */}
+              {/* Device-independent Edge Handles */}
               <View style={[styles.edgeHandle, styles.topEdge]} {...createResizePanResponder("topEdge").panHandlers} />
               <View
                 style={[styles.edgeHandle, styles.bottomEdge]}
@@ -499,7 +525,7 @@ export default function ScanScreen() {
             </View>
           </View>
 
-          {/* Processing overlay - only show when applying */}
+          {/* Processing overlay */}
           {isApplying && (
             <View style={styles.cropProcessingOverlay}>
               <View style={styles.cropProcessingCard}>
@@ -522,10 +548,6 @@ export default function ScanScreen() {
         },
       )
 
-      // Create a canvas-like manipulation to add checkmark
-      // For now, we'll use a simple overlay approach
-      // In a real implementation, you might want to use a more sophisticated image manipulation library
-
       // Create a simple green circle with checkmark effect by adjusting image properties
       const result = await ImageManipulator.manipulateAsync(
         imageUri,
@@ -546,7 +568,7 @@ export default function ScanScreen() {
     }
   }
 
-  // Function to open native-like crop interface
+  // Function to open device-independent crop interface
   const openCropInterface = () => {
     if (!selectedPreviewImage) return
     setCropModalVisible(true)
@@ -668,7 +690,7 @@ export default function ScanScreen() {
     setStep("company")
     setSelectedCompany(null)
     setTransactionType("purchase")
-    setDocumentSubtype(null)
+    setDocumentSubtype("Invoice") // Reset to Invoice default
     setSelectedTaxPeriod(null)
     setIsScanning(false)
     setScannedDocuments([])
@@ -690,9 +712,20 @@ export default function ScanScreen() {
     dispatch(selectCompany(companyId))
   }
 
-  // Handle document type selection
+  // Handle document type selection with Invoice default
   const handleDocumentTypeSelect = (type: string) => {
     setDocumentSubtype(type)
+  }
+
+  // Handle transaction type change with Invoice default
+  const handleTransactionTypeChange = (type: DocumentCategory) => {
+    setTransactionType(type)
+    // Set Invoice as default for purchase and sale, keep current for other
+    if (type === "purchase" || type === "sale") {
+      setDocumentSubtype("Invoice")
+    } else {
+      setDocumentSubtype(null)
+    }
   }
 
   // Handle tax period selection
@@ -724,7 +757,7 @@ export default function ScanScreen() {
   }
 
   const toggleFlash = () => {
-    setFlashMode((prev) => (prev === "off" ? "on" : "off")) // Simple toggle between on/off
+    setFlashMode((prev) => (prev === "off" ? "on" : "off"))
   }
 
   // Take a picture with the camera
@@ -1158,7 +1191,7 @@ export default function ScanScreen() {
     )
   }
 
-  // Render document type selection screen
+  // Render document type selection screen with Invoice default
   if (step === "document") {
     return (
       <SafeAreaView style={styles.container}>
@@ -1199,7 +1232,7 @@ export default function ScanScreen() {
           <View style={styles.radioContainer}>
             <TouchableOpacity
               style={[styles.radioOption, transactionType === "purchase" && styles.radioSelected]}
-              onPress={() => setTransactionType("purchase")}
+              onPress={() => handleTransactionTypeChange("purchase")}
             >
               <View style={[styles.radioButton, transactionType === "purchase" && styles.radioButtonSelected]}>
                 {transactionType === "purchase" && <View style={styles.radioButtonInner} />}
@@ -1211,7 +1244,7 @@ export default function ScanScreen() {
 
             <TouchableOpacity
               style={[styles.radioOption, transactionType === "sale" && styles.radioSelected]}
-              onPress={() => setTransactionType("sale")}
+              onPress={() => handleTransactionTypeChange("sale")}
             >
               <View style={[styles.radioButton, transactionType === "sale" && styles.radioButtonSelected]}>
                 {transactionType === "sale" && <View style={styles.radioButtonInner} />}
@@ -1221,7 +1254,7 @@ export default function ScanScreen() {
 
             <TouchableOpacity
               style={[styles.radioOption, transactionType === "other" && styles.radioSelected]}
-              onPress={() => setTransactionType("other")}
+              onPress={() => handleTransactionTypeChange("other")}
             >
               <View style={[styles.radioButton, transactionType === "other" && styles.radioButtonSelected]}>
                 {transactionType === "other" && <View style={styles.radioButtonInner} />}
@@ -1384,20 +1417,14 @@ export default function ScanScreen() {
           </View>
 
           <TouchableOpacity
-              style={[
-                styles.headerButton,
-                flashMode === "off"
-                  ? {}
-                  : styles.flashButtonOn, // Only apply flashButtonOn when 'on'
-              ]}
-              onPress={toggleFlash}
+            style={[
+              styles.headerButton,
+              flashMode === "off" ? {} : styles.flashButtonOn,
+            ]}
+            onPress={toggleFlash}
           >
-       <Ionicons
-              name={
-                flashMode === "off"
-                  ? "flash-off-outline"
-                  : "flash-outline" // Only 'flash-outline' for 'on' mode
-              }
+            <Ionicons
+              name={flashMode === "off" ? "flash-off-outline" : "flash-outline"}
               size={24}
               color="#fff"
             />
@@ -1452,7 +1479,6 @@ export default function ScanScreen() {
                 <View style={styles.docCountBadge}>
                   <Text style={styles.docCountText}>{scannedDocuments.length}</Text>
                 </View>
-                {/* Show checkmark indicator if document has been processed */}
                 {scannedDocuments[scannedDocuments.length - 1].hasCheckmark && (
                   <View style={styles.docProcessedIndicator}>
                     <Ionicons name="checkmark-circle" size={16} color="#10B981" />
@@ -1569,7 +1595,6 @@ export default function ScanScreen() {
               <Ionicons name="crop-outline" size={24} color="#fff" />
             </TouchableOpacity>
 
-            {/* Show confirmation button only after cropping */}
             {showCropConfirmation && (
               <TouchableOpacity style={styles.cropConfirmationButton} onPress={handleConfirmCrop}>
                 <Ionicons name="checkmark-circle" size={24} color="#fff" />
@@ -1655,7 +1680,7 @@ export default function ScanScreen() {
         </View>
       </Modal>
 
-      {/* Professional Crop Modal */}
+      {/* Device-independent Professional Crop Modal */}
       <CropModal
         visible={cropModalVisible}
         imageUri={selectedPreviewImage}
@@ -1676,6 +1701,7 @@ export default function ScanScreen() {
   )
 }
 
+// Device-independent StyleSheet with improved crop functionality
 const styles = StyleSheet.create({
   // Common styles
   container: {
@@ -2186,7 +2212,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "bold",
   },
-  // New style for processed document indicator
   docProcessedIndicator: {
     position: "absolute",
     bottom: 4,
@@ -2259,7 +2284,6 @@ const styles = StyleSheet.create({
     height: "90%",
     resizeMode: "contain",
   },
-  // New styles for checkmark overlay in preview
   previewCheckmarkOverlay: {
     position: "absolute",
     top: "50%",
@@ -2327,7 +2351,7 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(99, 102, 241, 0.8)",
   },
 
-  // Professional Crop Modal Styles - IMPROVED
+  // Device-independent Professional Crop Modal Styles
   cropModalContainer: {
     flex: 1,
     backgroundColor: "#000",
@@ -2397,46 +2421,46 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(255,255,255,0.3)",
   },
   gridVertical: {
-    width: 1,
+    width: CROP_CONSTANTS.GRID_LINE_WIDTH,
     height: "100%",
   },
   gridHorizontal: {
-    height: 1,
+    height: CROP_CONSTANTS.GRID_LINE_WIDTH,
     width: "100%",
   },
   cropCenterArea: {
     position: "absolute",
-    top: 20,
-    left: 20,
-    right: 20,
-    bottom: 20,
+    top: CROP_CONSTANTS.CORNER_SIZE,
+    left: CROP_CONSTANTS.CORNER_SIZE,
+    right: CROP_CONSTANTS.CORNER_SIZE,
+    bottom: CROP_CONSTANTS.CORNER_SIZE,
     backgroundColor: "transparent",
   },
   cornerHandle: {
     position: "absolute",
-    width: 20,
-    height: 20,
+    width: CROP_CONSTANTS.HANDLE_SIZE,
+    height: CROP_CONSTANTS.HANDLE_SIZE,
     backgroundColor: "#fff",
-    borderRadius: 10,
-    borderWidth: 2,
+    borderRadius: CROP_CONSTANTS.HANDLE_SIZE / 2,
+    borderWidth: CROP_CONSTANTS.BORDER_WIDTH,
     borderColor: "#007AFF",
     zIndex: 4,
   },
   topLeft: {
-    top: -10,
-    left: -10,
+    top: -CROP_CONSTANTS.HANDLE_SIZE / 2,
+    left: -CROP_CONSTANTS.HANDLE_SIZE / 2,
   },
   topRight: {
-    top: -10,
-    right: -10,
+    top: -CROP_CONSTANTS.HANDLE_SIZE / 2,
+    right: -CROP_CONSTANTS.HANDLE_SIZE / 2,
   },
   bottomLeft: {
-    bottom: -10,
-    left: -10,
+    bottom: -CROP_CONSTANTS.HANDLE_SIZE / 2,
+    left: -CROP_CONSTANTS.HANDLE_SIZE / 2,
   },
   bottomRight: {
-    bottom: -10,
-    right: -10,
+    bottom: -CROP_CONSTANTS.HANDLE_SIZE / 2,
+    right: -CROP_CONSTANTS.HANDLE_SIZE / 2,
   },
   edgeHandle: {
     position: "absolute",
@@ -2444,28 +2468,28 @@ const styles = StyleSheet.create({
     zIndex: 4,
   },
   topEdge: {
-    top: -10,
-    left: 20,
-    right: 20,
-    height: 20,
+    top: -CROP_CONSTANTS.HANDLE_TOUCH_AREA / 2,
+    left: CROP_CONSTANTS.CORNER_SIZE,
+    right: CROP_CONSTANTS.CORNER_SIZE,
+    height: CROP_CONSTANTS.HANDLE_TOUCH_AREA,
   },
   bottomEdge: {
-    bottom: -10,
-    left: 20,
-    right: 20,
-    height: 20,
+    bottom: -CROP_CONSTANTS.HANDLE_TOUCH_AREA / 2,
+    left: CROP_CONSTANTS.CORNER_SIZE,
+    right: CROP_CONSTANTS.CORNER_SIZE,
+    height: CROP_CONSTANTS.HANDLE_TOUCH_AREA,
   },
   leftEdge: {
-    left: -10,
-    top: 20,
-    bottom: 20,
-    width: 20,
+    left: -CROP_CONSTANTS.HANDLE_TOUCH_AREA / 2,
+    top: CROP_CONSTANTS.CORNER_SIZE,
+    bottom: CROP_CONSTANTS.CORNER_SIZE,
+    width: CROP_CONSTANTS.HANDLE_TOUCH_AREA,
   },
   rightEdge: {
-    right: -10,
-    top: 20,
-    bottom: 20,
-    width: 20,
+    right: -CROP_CONSTANTS.HANDLE_TOUCH_AREA / 2,
+    top: CROP_CONSTANTS.CORNER_SIZE,
+    bottom: CROP_CONSTANTS.CORNER_SIZE,
+    width: CROP_CONSTANTS.HANDLE_TOUCH_AREA,
   },
   cropBorder: {
     position: "absolute",
@@ -2473,11 +2497,11 @@ const styles = StyleSheet.create({
     left: 0,
     right: 0,
     bottom: 0,
-    borderWidth: 2,
+    borderWidth: CROP_CONSTANTS.BORDER_WIDTH,
     borderColor: "#fff",
   },
 
-  // New crop processing overlay styles
+  // Crop processing overlay styles
   cropProcessingOverlay: {
     position: "absolute",
     top: 0,

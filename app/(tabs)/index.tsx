@@ -114,23 +114,23 @@ export default function DocumentsScreen() {
 const [backPressCount, setBackPressCount] = useState(0);
 const backPressTimer = useRef(null);
 
-// Add this function before the useFocusEffect hook
-const handleDoubleBackPress = () => {
-  if (backPressCount === 0) {
-      setBackPressCount(1);
-      // Set a timer to reset the count after a short delay (e.g., 2 seconds)
+  // Handle double back press to exit
+  const handleDoubleBackPress = () => {
+    if (backPressCount === 0) {
+      setBackPressCount(1)
       backPressTimer.current = setTimeout(() => {
-          setBackPressCount(0);
-      }, 2000);
-      // No alert here, simply allow the first press to be "caught"
-      return true; // Prevent default back action on first press
-  } else {
+        setBackPressCount(0)
+      }, 1000)
+      return true // Prevent default back action on first press
+    } else {
       // If back is pressed a second time within the timer, exit the app
-      clearTimeout(backPressTimer.current);
-      BackHandler.exitApp();
-      return true; // Prevent default back action
+      if (backPressTimer.current) {
+        clearTimeout(backPressTimer.current)
+      }
+      BackHandler.exitApp()
+      return true // Prevent default back action
+    }
   }
-};
 
   // User data
   const [USER, setUser] = useState<User | null>(null)
@@ -480,91 +480,119 @@ useFocusEffect(
   }
 
   const deleteCompanyAndDocuments = async () => {
-    if (!selectedCompanyId) return
+    if (!selectedCompanyId) {
+      console.warn("No company selected for deletion.");
+      return;
+    }
 
     try {
-      // Show loading indicator
-      setIsLoading(true)
+      setIsLoading(true);
+
+      // Temporarily store the documents for the selected company for metadata cleanup
+      const documentsToDeleteMetadata = documents.filter(
+        (doc) => doc.companyId === selectedCompanyId,
+      );
 
       // Immediately update UI state to give impression of instant deletion
-      // Remove documents from state
-      setDocuments((prevDocs) => prevDocs.filter((doc) => doc.companyId !== selectedCompanyId))
+      setDocuments((prevDocs) =>
+        prevDocs.filter((doc) => doc.companyId !== selectedCompanyId),
+      );
+      setCollapsedCompanies((prev) =>
+        prev.filter((id) => id !== selectedCompanyId),
+      );
+      setCompanyDeleteModalVisible(false); // Close modal
+      setCompanyActionSheetVisible(false); // Also close company action sheet if open
 
-      // Remove from collapsed companies
-      setCollapsedCompanies((prev) => prev.filter((id) => id !== selectedCompanyId))
+      // Use the actual company name to generate the folder name for deletion
+      // This is crucial because the getFolderNameFromCompanyId might rely on current mapping
+      // which we are about to remove, or if the company name was changed.
+      // Better to get it directly from the selectedCompanyName.
+      const companyDisplayNameForFolder = selectedCompanyName.replace(/\s+/g, "_");
+      const expectedFolderName = `${companyDisplayNameForFolder}_documents`;
 
-      // Close modals immediately
-      setCompanyDeleteModalVisible(false)
-
-      // Show success message immediately
-      Alert.alert("Success", `Company "${selectedCompanyName}" and all its documents have been deleted`)
-
-      // Now perform the actual deletion in the background
-      const documentDir = FileSystem.documentDirectory
+      const documentDir = FileSystem.documentDirectory;
       if (documentDir) {
-        const folderName = getFolderNameFromCompanyId(selectedCompanyId)
+        const companyFolderPath = `${documentDir}${expectedFolderName}/`;
+        console.log(`[DELETE_COMPANY] Attempting to delete folder: ${companyFolderPath}`);
 
-        if (folderName) {
-          const companyFolderPath = `${documentDir}${folderName}/`
-
-          try {
-            const folderExists = await FileSystem.getInfoAsync(companyFolderPath)
-            if (folderExists.exists) {
-              // Delete the entire folder at once instead of individual files
-              await FileSystem.deleteAsync(companyFolderPath, {
-                idempotent: true,
-              })
-              console.log(`Deleted company folder: ${companyFolderPath}`)
-            }
-          } catch (error) {
-            console.error("Error deleting company folder:", error)
+        try {
+          const folderInfo = await FileSystem.getInfoAsync(companyFolderPath);
+          if (folderInfo.exists && folderInfo.isDirectory) {
+            console.log(`[DELETE_COMPANY] Folder exists, deleting: ${companyFolderPath}`);
+            // Use FileSystem.deleteAsync with recursive: true for folders
+            await FileSystem.deleteAsync(companyFolderPath, {
+              idempotent: true,
+            });
+            console.log(`[DELETE_COMPANY] Deleted company folder: ${companyFolderPath}`);
+          } else if (folderInfo.exists && !folderInfo.isDirectory) {
+            console.warn(
+              `[DELETE_COMPANY] Path exists but is not a directory: ${companyFolderPath}`,
+            );
+            // If it's a file with the same name, consider deleting it or logging
+            await FileSystem.deleteAsync(companyFolderPath, {
+              idempotent: true,
+            });
+            console.log(
+              `[DELETE_COMPANY] Deleted non-directory item at: ${companyFolderPath}`,
+            );
+          } else {
+            console.log(`[DELETE_COMPANY] Folder does not exist: ${companyFolderPath}`);
           }
-
-          // Remove from folder mapping
-          const newMapping = { ...companyFolderMapping }
-          delete newMapping[folderName]
-          await saveCompanyFolderMapping(newMapping)
+        } catch (error) {
+          console.error(`[DELETE_COMPANY] Error deleting company folder ${companyFolderPath}:`, error);
+          // Don't re-throw, continue with metadata cleanup if file system delete failed for some reason
         }
+
+        // Remove from folder mapping (even if folder deletion failed, keep mapping clean)
+        const newMapping = { ...companyFolderMapping };
+        // Find by value (companyId) and remove
+        for (const folderNameInMap in newMapping) {
+          if (newMapping[folderNameInMap] === selectedCompanyId) {
+            delete newMapping[folderNameInMap];
+            console.log(`[DELETE_COMPANY] Removed mapping for ${folderNameInMap} (ID: ${selectedCompanyId})`);
+            break; // Assuming one folder per company ID
+          }
+        }
+        await saveCompanyFolderMapping(newMapping);
       }
 
-      // Get all documents for this company for metadata cleanup
-      const companyDocuments = documents.filter((doc) => doc.companyId === selectedCompanyId)
-
-      // Clean up metadata in the background
-      setTimeout(async () => {
-        try {
-          // Update viewed documents
-          const updatedViewedDocs = viewedDocuments.filter((id) => !companyDocuments.some((doc) => doc.id === id))
-          setViewedDocuments(updatedViewedDocs)
-          await AsyncStorage.setItem(VIEWED_DOCUMENTS_KEY, JSON.stringify(updatedViewedDocs))
-
-          // Update sent documents
-          const updatedSentDocs = sentDocuments.filter((id) => !companyDocuments.some((doc) => doc.id === id))
-          setSentDocuments(updatedSentDocs)
-          await AsyncStorage.setItem(SENT_DOCUMENTS_KEY, JSON.stringify(updatedSentDocs))
-
-          // Remove sent timestamps and metadata
-          for (const doc of companyDocuments) {
-            const timestampKey = `sent_timestamp_${doc.id}`
-            const metadataKey = `document_metadata_${doc.id}`
-            await AsyncStorage.removeItem(timestampKey)
-            await AsyncStorage.removeItem(metadataKey)
+      // Clean up metadata for documents that *were* associated with this company
+      // This part runs regardless of file system deletion success, ensuring data consistency
+      await Promise.all(
+        documentsToDeleteMetadata.map(async (doc) => {
+          try {
+            const timestampKey = `sent_timestamp_${doc.id}`;
+            const metadataKey = `document_metadata_${doc.id}`;
+            await AsyncStorage.removeItem(timestampKey);
+            await AsyncStorage.removeItem(metadataKey);
+            // Also update viewedDocuments and sentDocuments state
+            setViewedDocuments((prev) => prev.filter((id) => id !== doc.id));
+            setSentDocuments((prev) => prev.filter((id) => id !== doc.id));
+            console.log(`[DELETE_COMPANY] Cleaned up metadata for document: ${doc.title} (${doc.id})`);
+          } catch (error) {
+            console.error(`[DELETE_COMPANY] Error cleaning up metadata for ${doc.id}:`, error);
           }
+        }),
+      );
 
-          console.log("Background cleanup completed for deleted company")
-        } catch (error) {
-          console.error("Error in background cleanup:", error)
-        }
-      }, 100)
+      // Re-save the updated viewed and sent document lists to AsyncStorage
+      await AsyncStorage.setItem(VIEWED_DOCUMENTS_KEY, JSON.stringify(viewedDocuments.filter(id => !documentsToDeleteMetadata.some(doc => doc.id === id))));
+      await AsyncStorage.setItem(SENT_DOCUMENTS_KEY, JSON.stringify(sentDocuments.filter(id => !documentsToDeleteMetadata.some(doc => doc.id === id))));
 
-      setSelectedCompanyId(null)
+
+      Alert.alert("Success", `Company "${selectedCompanyName}" and its documents have been deleted.`);
+      setSelectedCompanyId(null);
+      setSelectedCompanyName(""); // Clear selected company name
+      setCompanyDocumentCount(0); // Reset document count
     } catch (error) {
-      console.error("Error deleting company and documents:", error)
-      Alert.alert("Error", "Failed to delete company and documents")
+      console.error("[DELETE_COMPANY] Overall error deleting company and documents:", error);
+      Alert.alert("Error", `Failed to delete company and documents: ${error.message || error}`);
     } finally {
-      setIsLoading(false)
+      setIsLoading(false);
+      // Ensure documents are reloaded after deletion to reflect actual state
+      loadSavedDocuments();
     }
-  }
+  };
 
   // Document operations
   const openDocument = async (document: SavedDocument) => {

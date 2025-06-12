@@ -23,14 +23,6 @@ export interface Company {
   user?: number;
 }
 
-interface ApiResponse {
-  data: Company[];
-  message: string;
-  status_code: number;
-  success: boolean;
-}
-
-// Add the tax period interface and fetch tax periods function
 export interface TaxPeriod {
   id: number;
   name: string;
@@ -40,15 +32,89 @@ export interface TaxPeriod {
   business: number;
 }
 
-// Update the BusinessState interface to include tax periods
+// Add business profile interface
+export interface BusinessProfile {
+  business_name: string;
+  logo: string;
+}
+
+interface ApiResponse {
+  data: Company[];
+  message: string;
+  status_code: number;
+  success: boolean;
+}
+
+interface BusinessProfileResponse {
+  success: boolean;
+  status_code: number;
+  message: string;
+  data: BusinessProfile;
+}
+
+// Update the BusinessState interface to include business profile
 export interface BusinessState {
   companies: Company[];
   selectedCompany: Company | null;
   activeTaxPeriods: TaxPeriod[];
   selectedTaxPeriod: TaxPeriod | null;
+  businessProfile: BusinessProfile | null;
   loading: boolean;
+  profileLoading: boolean;
   error: string | null;
 }
+
+// Async thunk for fetching business profile (name and logo)
+export const fetchBusinessProfile = createAsyncThunk(
+  'business/fetchBusinessProfile',
+  async (_, thunkAPI) => {
+    try {
+      const token = await AsyncStorage.getItem('token');
+      if (!token) {
+        return thunkAPI.rejectWithValue('No authentication token available');
+      }
+
+      const response = await axios.get<BusinessProfileResponse>(
+        `${BASE_URL}/users/my-business-name/`,
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+          },
+        }
+      );
+
+      console.log('Business profile response:', JSON.stringify(response.data));
+      
+      // Save to AsyncStorage for offline access
+      await AsyncStorage.setItem('businessProfile', JSON.stringify(response.data.data));
+      
+      return response.data.data;
+    } catch (error: unknown) {
+      const axiosError = error as AxiosError;
+      return thunkAPI.rejectWithValue(
+        axiosError.response?.data || 'Failed to fetch business profile'
+      );
+    }
+  }
+);
+
+// Load business profile from AsyncStorage
+export const loadBusinessProfile = createAsyncThunk(
+  'business/loadBusinessProfile',
+  async (_, thunkAPI) => {
+    try {
+      const businessProfile = await AsyncStorage.getItem('businessProfile');
+      
+      if (businessProfile) {
+        return JSON.parse(businessProfile) as BusinessProfile;
+      }
+      
+      return null;
+    } catch (error) {
+      return thunkAPI.rejectWithValue('Failed to load business profile');
+    }
+  }
+);
 
 // Async thunk for fetching companies
 export const fetchCompanies = createAsyncThunk(
@@ -70,8 +136,6 @@ export const fetchCompanies = createAsyncThunk(
       );
 
       console.log('Business API response:', JSON.stringify(response.data.data));
-
-      // Return just the data array from the response
       return response.data.data;
     } catch (error: unknown) {
       const axiosError = error as AxiosError;
@@ -94,9 +158,7 @@ export const selectCompany = createAsyncThunk(
         return thunkAPI.rejectWithValue('Company not found');
       }
 
-      // Save the selected company to AsyncStorage
       await AsyncStorage.setItem('selectedCompany', JSON.stringify(company));
-
       return company;
     } catch (error) {
       return thunkAPI.rejectWithValue('Failed to select company');
@@ -127,7 +189,6 @@ export const fetchActiveTaxPeriods = createAsyncThunk(
   'business/fetchActiveTaxPeriods',
   async (businessId: number, thunkAPI) => {
     try {
-      // Get the auth token
       const token = await AsyncStorage.getItem('token');
       if (!token) {
         return thunkAPI.rejectWithValue('No authentication token available');
@@ -167,12 +228,7 @@ export const selectTaxPeriod = createAsyncThunk(
         return thunkAPI.rejectWithValue('Tax period not found');
       }
 
-      // Save the selected tax period to AsyncStorage
-      await AsyncStorage.setItem(
-        'selectedTaxPeriod',
-        JSON.stringify(taxPeriod)
-      );
-
+      await AsyncStorage.setItem('selectedTaxPeriod', JSON.stringify(taxPeriod));
       return taxPeriod;
     } catch (error) {
       return thunkAPI.rejectWithValue('Failed to select tax period');
@@ -186,7 +242,9 @@ const initialState: BusinessState = {
   selectedCompany: null,
   activeTaxPeriods: [],
   selectedTaxPeriod: null,
+  businessProfile: null,
   loading: false,
+  profileLoading: false,
   error: null,
 };
 
@@ -198,9 +256,32 @@ const businessSlice = createSlice({
       state.activeTaxPeriods = [];
       state.selectedTaxPeriod = null;
     },
+    clearBusinessProfile: (state) => {
+      state.businessProfile = null;
+    },
   },
   extraReducers: (builder) => {
     builder
+      // Fetch business profile
+      .addCase(fetchBusinessProfile.pending, (state) => {
+        state.profileLoading = true;
+        state.error = null;
+      })
+      .addCase(fetchBusinessProfile.fulfilled, (state, action) => {
+        state.profileLoading = false;
+        state.businessProfile = action.payload;
+        state.error = null;
+      })
+      .addCase(fetchBusinessProfile.rejected, (state, action) => {
+        state.profileLoading = false;
+        state.error = action.payload as string;
+      })
+
+      // Load business profile
+      .addCase(loadBusinessProfile.fulfilled, (state, action) => {
+        state.businessProfile = action.payload;
+      })
+
       // Fetch companies
       .addCase(fetchCompanies.pending, (state) => {
         state.loading = true;
@@ -210,7 +291,6 @@ const businessSlice = createSlice({
         state.loading = false;
         state.companies = action.payload;
         state.error = null;
-        // Save to AsyncStorage
         AsyncStorage.setItem('companies', JSON.stringify(action.payload)).catch(
           (error) =>
             console.error('Failed to save companies to storage:', error)
@@ -230,6 +310,7 @@ const businessSlice = createSlice({
       .addCase(loadSelectedCompany.fulfilled, (state, action) => {
         state.selectedCompany = action.payload;
       })
+
       // Fetch active tax periods
       .addCase(fetchActiveTaxPeriods.pending, (state) => {
         state.loading = true;
@@ -252,5 +333,5 @@ const businessSlice = createSlice({
   },
 });
 
-export const { clearTaxPeriods } = businessSlice.actions;
+export const { clearTaxPeriods, clearBusinessProfile } = businessSlice.actions;
 export default businessSlice.reducer;
