@@ -625,8 +625,7 @@ export default function ScanScreen() {
 
   // Fetch companies when component mounts
   useEffect(() => {
-   const companiesID = dispatch(fetchCompanies())
-   console.log('COMMMS',companiesID)
+    dispatch(fetchCompanies())
   }, [dispatch])
 
   // Hide tab bar when this screen is focused
@@ -764,7 +763,6 @@ export default function ScanScreen() {
   // Take a picture with the camera
   const takePicture = async () => {
     if (!cameraRef.current || showLastScannedInFrame) return
-
     try {
       setIsProcessing(true)
 
@@ -808,15 +806,14 @@ export default function ScanScreen() {
       setIsSaving(true)
 
       const company = companies.find((c) => String(c.id) === selectedCompany)
-      console.log("WHILLLLLL SAVING", companies)
-      console.log('COMANY',company)
+      console.log("WHILLLLLL SAVING", company)
       let companyName = "Unknown"
       let companyId = undefined
 
       if (company) {
         companyName = company.org_name.replace(/\s+/g, "_")
         console.log("COOOM NAMEEE", companyName)
-        companyId = company?.businesses[0].id
+        companyId = company.id
         console.log("COOOM ID", companyId)
       }
 
