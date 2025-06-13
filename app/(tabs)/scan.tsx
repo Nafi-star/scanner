@@ -1882,9 +1882,6 @@ export default function ScanScreen() {
               {taxPeriodsLoading && (
                 <View style={{ marginTop: 12, alignItems: 'center' }}>
                   <ActivityIndicator size="small" color="#6366F1" />
-                  <Text style={{ color: '#666', fontSize: 14, marginTop: 4 }}>
-                    Loading tax periods...
-                  </Text>
                 </View>
               )}
             </View>
@@ -1934,7 +1931,6 @@ export default function ScanScreen() {
               companiesLoading ? (
                 <View style={styles.loadingContainer}>
                   <ActivityIndicator size="large" color="#6366F1" />
-                  <Text style={styles.loadingText}>Loading tax periods...</Text>
                 </View>
               ) : (
                 <View style={styles.emptyContainer}>
@@ -2590,14 +2586,7 @@ const styles = StyleSheet.create({
     borderWidth: 2,
   },
   taxYearButtonSelected: {
-    backgroundColor: '#6366F1',
     borderColor: '#6366F1',
-    borderWidth: 3,
-    shadowColor: '#6366F1',
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.3,
-    shadowRadius: 4,
-    elevation: 4,
   },
   taxYearButtonActive: {
     backgroundColor: '#D1FAE5',
@@ -2608,7 +2597,6 @@ const styles = StyleSheet.create({
     borderColor: '#D1D5DB',
   },
   taxYearTextSelected: {
-    color: '#FFFFFF',
     fontSize: 16,
     fontWeight: '700',
   },
