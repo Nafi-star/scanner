@@ -1,33 +1,33 @@
-import { Tabs } from "expo-router"
-import { Ionicons } from "@expo/vector-icons"
-import { Platform } from "react-native"
+import { Tabs } from 'expo-router';
+import { Ionicons, MaterialCommunityIcons } from '@expo/vector-icons';
+import { Platform } from 'react-native';
 
 export default function TabLayout() {
-  const iconSize = 28
+  const iconSize = 28;
 
   return (
     <Tabs
       screenOptions={{
         tabBarStyle: {
-          backgroundColor: "#fff",
+          backgroundColor: '#fff',
           borderTopWidth: 1,
-          borderTopColor: "#f5f5f5",
-          paddingBottom: Platform.OS === "ios" ? 20 : 12, // More bottom padding for visibility
+          borderTopColor: '#f5f5f5',
+          paddingBottom: Platform.OS === 'ios' ? 20 : 12, // More bottom padding for visibility
           paddingTop: 10, // Add space above icons
-          height: Platform.OS === "ios" ? 80 : 70, // Increase tab bar height
+          height: Platform.OS === 'ios' ? 80 : 70, // Increase tab bar height
         },
-        tabBarActiveTintColor: "#007AFF",
-        tabBarInactiveTintColor: "#999",
+        tabBarActiveTintColor: '#007AFF',
+        tabBarInactiveTintColor: '#999',
         tabBarLabelStyle: {
           fontSize: 14,
-          fontFamily: "Inter_600SemiBold",
+          fontFamily: 'Inter_600SemiBold',
           marginBottom: 4,
         },
         headerStyle: {
-          backgroundColor: "#fff",
+          backgroundColor: '#fff',
         },
         headerTitleStyle: {
-          fontFamily: "Inter_600SemiBold",
+          fontFamily: 'Inter_600SemiBold',
           fontSize: 20,
         },
         tabBarHideOnKeyboard: true,
@@ -36,25 +36,40 @@ export default function TabLayout() {
       <Tabs.Screen
         name="index"
         options={{
-          title: "Documents",
-          tabBarIcon: ({ color }) => <Ionicons name="document-text-outline" size={iconSize} color={color} />,
+          title: 'Documents',
+          tabBarIcon: ({ color }) => (
+            <Ionicons
+              name="document-text-outline"
+              size={iconSize}
+              color={color}
+            />
+          ),
         }}
       />
       <Tabs.Screen
         name="scan"
         options={{
-          title: "Scan",
-          tabBarIcon: ({ color }) => <Ionicons name="scan-outline" size={iconSize} color={color} />,
+          title: 'Scan',
+          tabBarIcon: ({ color }) => (
+            <Ionicons name="scan-outline" size={iconSize} color={color} />
+          ),
         }}
       />
+
       <Tabs.Screen
-        name="business-profile"
+        name="account"
         options={{
-          title: "Business",
-          headerTitle: "Profile",
-          tabBarIcon: ({ color }) => <Ionicons name="business-outline" size={iconSize} color={color} />,
+          title: 'Account',
+          headerTitle: 'Account',
+          tabBarIcon: ({ color }) => (
+            <MaterialCommunityIcons
+              name="account-outline"
+              size={iconSize}
+              color={color}
+            />
+          ),
         }}
       />
     </Tabs>
-  )
+  );
 }

@@ -272,7 +272,7 @@ useFocusEffect(
       console.log(`[COMPANY_ID] Looking for company ID for folder: ${folderName}`)
       console.log(
         `[COMPANY_ID] Available companies:`,
-        companiesArray.map((c) => `${c.name || c.org_name} (ID: ${c.id})`),
+        companiesArray.map((c) => `${c.org_name} (ID: ${c.businesses[0].id})`),
       )
 
       // FIRST PRIORITY: Check if we have a mapping for this folder (this is the most reliable)
@@ -281,7 +281,7 @@ useFocusEffect(
         console.log(`[COMPANY_ID] Found in mapping: ${mappedCompanyId}`)
 
         // Verify the company still exists in the companies array
-        const company = companiesArray.find((c) => c.id === mappedCompanyId)
+        const company = companiesArray.find((c) => c.businesses[0].id === mappedCompanyId)
         if (company) {
           console.log(`[COMPANY_ID] Verified company exists: ${company.name || company.org_name} (ID: ${company.id})`)
           return mappedCompanyId
@@ -341,7 +341,7 @@ useFocusEffect(
       console.warn(`[COMPANY_ID] No company found for folder: ${folderName}`)
       console.warn(
         `[COMPANY_ID] Available companies:`,
-        companiesArray.map((c) => `${c.name || c.org_name} (ID: ${c.id})`),
+        companiesArray.map((c) => `${c.org_name} (ID: ${c.businesses[0].id})`),
       )
       return undefined
     } catch (error) {
@@ -360,7 +360,7 @@ useFocusEffect(
     }
 
     // Fallback: find company and generate folder name
-    const company = companies.find((c) => c.id === companyId)
+    const company = companies.find((c) => c.businesses[0].id === companyId)
     if (company) {
       return `${(company.name || company.org_name || "Unknown").replace(/\s+/g, "_")}_documents`
     }
@@ -649,7 +649,7 @@ useFocusEffect(
       console.log("[LOAD_DOCS] Starting to load documents...")
       console.log(
         "[LOAD_DOCS] Available companies:",
-        companies.map((c) => `${c.org_name || c.name} (${c.id})`),
+        companies.map((c) => `${c.org_name} (${c.businesses[0].id})`),
       )
 
       const documentDir = FileSystem.documentDirectory
@@ -686,7 +686,7 @@ useFocusEffect(
 
             // Get company ID from folder name using Redux companies data
             const companyId = await getCompanyIdFromFolder(companyFolder, companies)
-            const company = companies.find((c) => c.id === companyId)
+            const company = companies.find((c) => c.businesses[0].id === companyId)
             const companyName = company
               ? company.org_name || company.name
               : companyFolder.replace("_documents", "").replace(/_/g, " ")
@@ -853,7 +853,7 @@ useFocusEffect(
                 console.log(`[PROCESS_FILES] Using company ID from metadata: ${finalCompanyId}`)
 
                 // Get the current company name from Redux store using the ID
-                const company = companies.find((c) => c.id === metadata.companyId)
+                const company = companies.find((c) => c.businesses[0].id === metadata.companyId)
                 if (company) {
                   finalCompanyName = company.org_name || company.name
                   console.log(`[PROCESS_FILES] Updated company name from Redux: ${finalCompanyName}`)
