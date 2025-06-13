@@ -1111,8 +1111,8 @@ useFocusEffect(
 
       // Create the payload for "others" document type
       const payload = {
-        name: document.title || "Credit Carried Forward",
-        tax_period: document.taxPeriod || 1,
+        name: document.title ,
+        tax_period: document.taxPeriod,
         file_url: fullUrl,
       }
 
