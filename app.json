@@ -45,10 +45,10 @@
     "extra": {
       "router": {
         "origin": false
-      },
-      "eas": {
-        "projectId": "7a400020-6f2a-4aec-a430-fe1dabf60b8b"
       }
+      // "eas": {
+      //   "projectId": "7a400020-6f2a-4aec-a430-fe1dabf60b8b"
+      // }
     }
   }
 }
