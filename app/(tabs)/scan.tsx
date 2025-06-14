@@ -102,6 +102,8 @@ export default function ScanScreen() {
     taxPeriodsLoading = false, // NEW: Loading state for tax periods for any method
   } = useSelector((state: RootState) => state.bussiness);
 
+  console.log('Tax periods',activeTaxPeriods)
+
   useEffect(() => {
     const fetchAndLogTaxYears = async () => {
       console.log(
@@ -1087,6 +1089,7 @@ export default function ScanScreen() {
 
   // Handle tax period selection
   const handleTaxPeriodSelect = (taxPeriodId: number) => {
+    console.log('selected ID ...',taxPeriodId)
     setSelectedTaxPeriod(taxPeriodId);
     dispatch(selectTaxPeriod(taxPeriodId));
   };
@@ -1306,6 +1309,7 @@ export default function ScanScreen() {
 
       if (transactionType === 'other' && selectedTaxPeriod) {
         documentMetadata.tax_period = selectedTaxPeriod;
+        console.log('Tax period ..... Selcted ',selectedTaxPeriod)
       }
 
       try {

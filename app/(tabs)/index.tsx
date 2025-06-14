@@ -810,11 +810,7 @@ useFocusEffect(
         } else if (title.toLowerCase().includes("other")) {
           documentType = "others"
           documentSubtype = "Others"
-          const taxPeriodMatch = title.match(/period[_-]?(\d+)/i)
-          if (taxPeriodMatch && taxPeriodMatch[1]) {
-            taxPeriod = Number.parseInt(taxPeriodMatch[1], 10)
-          }
-        }
+          console.log(`[PROCESS_FILES][OTHER] Processing other document in directory: ${directoryPath}`)        }
 
         const parts = title.split("_")
         let timestamp: number | null = null
@@ -1399,7 +1395,7 @@ useFocusEffect(
           },
         ],
         transaction_type: document.documentType === "sale" ? "Sales" : "Purchase",
-        service_type: "Goods",
+        service_type: "Services",
         business_id: companyId,
         amount: "0",
         vat: "0",

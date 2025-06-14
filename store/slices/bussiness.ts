@@ -318,7 +318,7 @@ export const fetchTaxPeriodsByTaxYear = createAsyncThunk(
         },
       )
 
-      console.log(`Tax periods for year ${taxYear} (business ${businessId}) response:`, JSON.stringify(response.data))
+      console.log(`Tax periods for year ${taxYear} (business ${businessId}) response:`, JSON.stringify(response.data.data))
       return response.data.data
     } catch (error: unknown) {
       const axiosError = error as AxiosError
