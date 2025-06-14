@@ -810,7 +810,11 @@ useFocusEffect(
         } else if (title.toLowerCase().includes("other")) {
           documentType = "others"
           documentSubtype = "Others"
-          console.log(`[PROCESS_FILES][OTHER] Processing other document in directory: ${directoryPath}`)        }
+          const taxPeriodMatch = title.match(/period[_-]?(\d+)/i)
+          if (taxPeriodMatch && taxPeriodMatch[1]) {
+            taxPeriod = Number.parseInt(taxPeriodMatch[1], 10)
+          }
+        }
 
         const parts = title.split("_")
         let timestamp: number | null = null
