@@ -123,6 +123,8 @@ export default function ScanScreen() {
     'company' | 'document' | 'taxPeriod' | 'scan'
   >('company');
   const [selectedCompany, setSelectedCompany] = useState<string | null>(null);
+  const [activeYear, setActiveYear] = useState<number | null>(null);
+
   const [transactionType, setTransactionType] =
     useState<DocumentCategory>('purchase');
   const [documentSubtype, setDocumentSubtype] = useState<string | null>(
@@ -135,6 +137,7 @@ export default function ScanScreen() {
   useEffect(() => {
     if (taxYears.length > 0 && !reduxSelectedTaxYear && selectedCompany) {
       const activeYear = taxYears.find((y) => y.is_active);
+      setActiveYear(activeYear?.year)
       if (activeYear) {
         dispatch(selectTaxYear(activeYear.id));
         dispatch(
@@ -146,6 +149,7 @@ export default function ScanScreen() {
       }
     }
   }, [taxYears, selectedCompany, reduxSelectedTaxYear, dispatch]);
+  console.log('After Effect',activeYear)
 
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraType, setCameraType] = useState<CameraType>('back');
@@ -996,7 +1000,12 @@ export default function ScanScreen() {
       documentSubtype
     ) {
       const companyId = Number.parseInt(selectedCompany);
-      dispatch(fetchActiveTaxPeriods(companyId));
+      dispatch(
+        fetchTaxPeriodsByTaxYear({
+          businessId: companyId,
+          taxYear: activeYear.year,
+        })
+      );
     }
   }, [selectedCompany, transactionType, step, documentSubtype, dispatch]);
 
@@ -1092,7 +1101,12 @@ export default function ScanScreen() {
         setStep('taxPeriod');
         if (selectedCompany) {
           const companyId = Number.parseInt(selectedCompany);
-          dispatch(fetchActiveTaxPeriods(companyId));
+          dispatch(
+            fetchTaxPeriodsByTaxYear({
+              businessId: companyId,
+              taxYear: activeYear.year,
+            })
+          );
         }
       } else if (documentSubtype && selectedCompany) {
         setStep('scan');
@@ -1839,20 +1853,20 @@ export default function ScanScreen() {
                     const isSelected = localSelectedTaxYearId === year.id;
                      const isActive = year.is_active;
 
-                    const buttonStyle = [
+                     const buttonStyle = [
                       styles.taxYearButtonBase,
-                      isSelected
-                        ? styles.taxYearButtonSelected
-                        : isActive
+                      isActive // Priority for active year: always show active style if it's active
                         ? styles.taxYearButtonActive
-                        : styles.taxYearButtonDefault,
+                        : isSelected // If not active, then check if it's selected
+                        ? styles.taxYearButtonSelected
+                        : styles.taxYearButtonDefault, // Otherwise, default
                     ];
 
-                    const textStyle = isSelected
-                      ? styles.taxYearTextSelected
-                      : isActive
-                      ? styles.taxYearTextActive
-                      : styles.taxYearTextDefault;
+                    const textStyle = isActive // Priority for active year: always show active text style
+                    ? styles.taxYearTextActive
+                    : isSelected // If not active, then check if it's selected
+                    ? styles.taxYearTextSelected
+                    : styles.taxYearTextDefault;
 
                     return (
                       <TouchableOpacity

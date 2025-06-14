@@ -7,7 +7,9 @@
     "icon": "./assets/images/scanner.png",
     "scheme": "myapp",
     "userInterfaceStyle": "automatic",
-    "assetBundlePatterns": ["**/*"],
+    "assetBundlePatterns": [
+      "**/*"
+    ],
     "splash": {
       "image": "./assets/images/scanner.png",
       "resizeMode": "contain",
@@ -45,10 +47,10 @@
     "extra": {
       "router": {
         "origin": false
+      },
+      "eas": {
+        "projectId": "984acd08-e888-4c99-ad66-34c0ef401631"
       }
-      // "eas": {
-      //   "projectId": "7a400020-6f2a-4aec-a430-fe1dabf60b8b"
-      // }
     }
   }
 }
