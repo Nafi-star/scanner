@@ -1774,7 +1774,7 @@ export default function DocumentsScreen() {
         ],
         transaction_type:
           document.documentType === 'sale' ? 'Sales' : 'Purchase',
-        service_type: 'Services',
+        service_type: 'Goods',
         business_id: companyId,
         amount: '0',
         vat: '0',
