@@ -1300,7 +1300,7 @@ export default function ScanScreen() {
 
       const documentMetadata: DocumentMetadata = {
         name: `${documentSubtype} Document`,
-        documentType: transactionType,
+        documentType: transactionType === 'other' ? 'others' : transactionType,
         documentSubtype: documentSubtype,
         companyId: companyId,
         companyName: company?.org_name,
@@ -1310,6 +1310,7 @@ export default function ScanScreen() {
       if (transactionType === 'other' && selectedTaxPeriod) {
         documentMetadata.tax_period = selectedTaxPeriod;
         console.log('Tax period ..... Selcted ',selectedTaxPeriod)
+        console.log('METDTATATTTT',documentMetadata )
       }
 
       try {
