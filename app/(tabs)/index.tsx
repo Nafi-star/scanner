@@ -1077,6 +1077,107 @@ export default function DocumentsScreen() {
         }
 
 
+
+        // PRIORITY 2: If no company ID passed, try to load from metadata
+        if (!finalCompanyId) {
+          try {
+            const metadataKey = `document_metadata_${timestamp || Date.now()}`;
+            const storedMetadata = await AsyncStorage.getItem(metadataKey);
+            if (storedMetadata) {
+              const metadata = JSON.parse(storedMetadata);
+              if (metadata.companyId) {
+                finalCompanyId = metadata.companyId;
+                console.log(
+                  `[PROCESS_FILES] Using company ID from metadata: ${finalCompanyId}`
+                );
+
+                // Get the current company name from Redux store using the ID
+                const company = companies.find(
+                  (c) => c.businesses[0].id === metadata.companyId
+                );
+                if (company) {
+                  finalCompanyName = company.org_name || company.name;
+                  console.log(
+                    `[PROCESS_FILES] Updated company name from Redux: ${finalCompanyName}`
+                  );
+                }
+
+                if (documentType === 'others' && metadata.tax_period) {
+                  taxPeriod = metadata.tax_period;
+                  console.log(
+                    `[PROCESS_FILES] Using tax period from metadata: ${taxPeriod}`
+                  );
+                }
+              }
+            }
+          } catch (error) {
+            console.log(
+              `[PROCESS_FILES] Error loading metadata for ${file}:`,
+              error
+            );
+          }
+        }
+
+        // PRIORITY 3: If we have company info, save/update metadata for consistency
+        if (finalCompanyId && finalCompanyName) {
+          const metadataKey = `document_metadata_${timestamp || Date.now()}`;
+          const storedMetadata = await AsyncStorage.getItem(metadataKey);
+
+          if (storedMetadata) {
+            const metadata = JSON.parse(storedMetadata);
+            if (metadata.companyId) {
+              finalCompanyId = metadata.companyId;
+              console.log(
+                `[PROCESS_FILES] Using company ID from metadata: ${finalCompanyId}`
+              );
+
+              // Get the current company name from Redux store using the ID
+              const company = companies.find(
+                (c) => c.businesses[0].id === metadata.companyId
+              );
+              if (company) {
+                finalCompanyName = company.org_name || company.name;
+                console.log(
+                  `[PROCESS_FILES] Updated company name from Redux: ${finalCompanyName}`
+                );
+              }
+
+              if (documentType === 'others' && metadata.tax_period) {
+                taxPeriod = metadata.tax_period;
+                console.log(
+                  `[PROCESS_FILES] Using tax period from metadata: ${taxPeriod}`
+                );
+              }
+            }
+          }
+        
+          try {
+            const metadataKey = `document_metadata_${timestamp || Date.now()}`;
+            const metadata = {
+              companyId: finalCompanyId,
+              companyName: finalCompanyName,
+              documentType,
+              documentSubtype,
+              file_url: directoryPath + file,
+              name: documentSubtype || 'Document',
+              ...(documentType === 'others' && taxPeriod
+                ? { tax_period: taxPeriod }
+                : {}),
+            };
+            await AsyncStorage.setItem(metadataKey, JSON.stringify(metadata));
+            console.log(
+              `[PROCESS_FILES] Saved/updated metadata for ${file} with company ID: ${finalCompanyId} ${
+                documentType === 'others' ? ` and tax period: ${taxPeriod}` : ''
+              }`
+            );
+          } catch (error) {
+            console.log(
+              `[PROCESS_FILES] Error saving metadata for ${file}:`,
+              error
+            );
+          }
+        }
+
         // Use the display title with current company name
         const displayTitle =
           finalCompanyName && documentSubtype
