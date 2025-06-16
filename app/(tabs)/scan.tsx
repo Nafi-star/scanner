@@ -87,7 +87,9 @@ export default function ScanScreen() {
   const router = useRouter();
   const navigation = useNavigation();
   const dispatch = useDispatch<AppDispatch>();
-  const [localSelectedTaxYearId, setLocalSelectedTaxYearId] = useState< number | null>(null);
+  const [localSelectedTaxYearId, setLocalSelectedTaxYearId] = useState<
+    number | null
+  >(null);
 
   // Get companies from Redux store
   const {
@@ -102,7 +104,7 @@ export default function ScanScreen() {
     taxPeriodsLoading = false, // NEW: Loading state for tax periods for any method
   } = useSelector((state: RootState) => state.bussiness);
 
-  console.log('Tax periods',activeTaxPeriods)
+  console.log('Tax periods', activeTaxPeriods);
 
   useEffect(() => {
     const fetchAndLogTaxYears = async () => {
@@ -139,7 +141,7 @@ export default function ScanScreen() {
   useEffect(() => {
     if (taxYears.length > 0 && !reduxSelectedTaxYear && selectedCompany) {
       const activeYear = taxYears.find((y) => y.is_active);
-      setActiveYear(activeYear?.year)
+      setActiveYear(activeYear?.year);
       if (activeYear) {
         dispatch(selectTaxYear(activeYear.id));
         dispatch(
@@ -151,7 +153,7 @@ export default function ScanScreen() {
       }
     }
   }, [taxYears, selectedCompany, reduxSelectedTaxYear, dispatch]);
-  console.log('After Effect',activeYear)
+  console.log('After Effect', activeYear);
 
   const [permission, requestPermission] = useCameraPermissions();
   const [cameraType, setCameraType] = useState<CameraType>('back');
@@ -1089,7 +1091,7 @@ export default function ScanScreen() {
 
   // Handle tax period selection
   const handleTaxPeriodSelect = (taxPeriodId: number) => {
-    console.log('selected ID ...',taxPeriodId)
+    console.log('selected ID ...', taxPeriodId);
     setSelectedTaxPeriod(taxPeriodId);
     dispatch(selectTaxPeriod(taxPeriodId));
   };
@@ -1309,8 +1311,8 @@ export default function ScanScreen() {
 
       if (transactionType === 'other' && selectedTaxPeriod) {
         documentMetadata.tax_period = selectedTaxPeriod;
-        console.log('Tax period ..... Selcted ',selectedTaxPeriod)
-        console.log('METDTATATTTT',documentMetadata )
+        console.log('Tax period ..... Selcted ', selectedTaxPeriod);
+        console.log('METDTATATTTT', documentMetadata);
       }
 
       try {
@@ -1856,9 +1858,9 @@ export default function ScanScreen() {
                   })
                   .map((year) => {
                     const isSelected = localSelectedTaxYearId === year.id;
-                     const isActive = year.is_active;
+                    const isActive = year.is_active;
 
-                     const buttonStyle = [
+                    const buttonStyle = [
                       styles.taxYearButtonBase,
                       isActive // Priority for active year: always show active style if it's active
                         ? styles.taxYearButtonActive
@@ -1868,10 +1870,10 @@ export default function ScanScreen() {
                     ];
 
                     const textStyle = isActive // Priority for active year: always show active text style
-                    ? styles.taxYearTextActive
-                    : isSelected // If not active, then check if it's selected
-                    ? styles.taxYearTextSelected
-                    : styles.taxYearTextDefault;
+                      ? styles.taxYearTextActive
+                      : isSelected // If not active, then check if it's selected
+                      ? styles.taxYearTextSelected
+                      : styles.taxYearTextDefault;
 
                     return (
                       <TouchableOpacity
@@ -1932,6 +1934,19 @@ export default function ScanScreen() {
                 </View>
                 <View style={styles.taxPeriodInfo}>
                   <Text style={styles.taxPeriodDate}>
+                    <Text
+                      style={{
+                        color: '#000',
+                        borderRadius: 50,
+                        paddingHorizontal: 8,
+                        paddingVertical: 4,
+                        overflow: 'hidden',
+                        fontWeight: 'bold',
+                        marginRight: 4,
+                      }}
+                    >
+                      {item.numerical_code}
+                    </Text>{" "}:{" "}
                     {new Date(item.start_date).toLocaleDateString()} -{' '}
                     {new Date(item.end_date).toLocaleDateString()}
                   </Text>
