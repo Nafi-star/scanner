@@ -2087,7 +2087,7 @@ export default function DocumentsScreen() {
       ) {
         Alert.alert(
           'Invalid Selection',
-          'documents with only WH1 or WH2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
+          'documents with only WH1 ,General or WH2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
         );
         setShowProgressModal(false);
         setBatchSendingInProgress(false);
@@ -2101,7 +2101,7 @@ export default function DocumentsScreen() {
       ) {
         Alert.alert(
           'Invalid Selection',
-          'documents with only GV1 or GV2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
+          'documents with only GV1 ,General or GV2 subtypes cannot be sent as a batch. Please include regular invoices or send them individually.'
         );
         setShowProgressModal(false);
         setBatchSendingInProgress(false);
