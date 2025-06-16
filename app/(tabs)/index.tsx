@@ -137,7 +137,7 @@ export default function DocumentsScreen() {
       );
       backPressCountRef.current = 1;
 
-      ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+      // ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
 
       backPressTimer.current = setTimeout(() => {
         console.log('[BACK_PRESS] Timeout - resetting count');
