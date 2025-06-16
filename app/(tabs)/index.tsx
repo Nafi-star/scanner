@@ -11,6 +11,7 @@ import {
   SectionList,
   ActivityIndicator,
   BackHandler,
+  ToastAndroid,
 } from 'react-native';
 import { useState, useCallback, useRef, useEffect } from 'react';
 import * as FileSystem from 'expo-file-system';
@@ -123,23 +124,36 @@ export default function DocumentsScreen() {
 
   // Add these state variables after the existing useState declarations
   const [backPressCount, setBackPressCount] = useState(0);
-  const backPressTimer = useRef(null);
+  const backPressTimer = useRef<NodeJS.Timeout | null>(null);
+  const backPressCountRef = useRef(0);
 
   // Handle double back press to exit
   const handleDoubleBackPress = () => {
-    if (backPressCount === 0) {
-      setBackPressCount(1);
+    console.log('[BACK_PRESS] Back button pressed');
+
+    if (backPressCountRef.current === 0) {
+      console.log(
+        '[BACK_PRESS] First press at root - waiting for second press'
+      );
+      backPressCountRef.current = 1;
+
+      ToastAndroid.show('Press back again to exit', ToastAndroid.SHORT);
+
       backPressTimer.current = setTimeout(() => {
-        setBackPressCount(0);
+        console.log('[BACK_PRESS] Timeout - resetting count');
+        backPressCountRef.current = 0;
       }, 1000);
-      return true; // Prevent default back action on first press
+
+      return true;
     } else {
-      // If back is pressed a second time within the timer, exit the app
       if (backPressTimer.current) {
         clearTimeout(backPressTimer.current);
+        backPressTimer.current = null;
       }
+
+      console.log('[BACK_PRESS] Second press at root - exiting app');
       BackHandler.exitApp();
-      return true; // Prevent default back action
+      return true;
     }
   };
 
@@ -156,71 +170,62 @@ export default function DocumentsScreen() {
   useFocusEffect(
     useCallback(() => {
       const onBackPress = () => {
-        // If intent is active (document is being opened), prevent back navigation
-        if (intentActive) {
-          return true; // Prevent default back action
-        }
+        console.log('[BACK_HANDLER] Hardware back button pressed');
 
-        // If in selection mode, exit selection mode instead of going back
+        if (intentActive) return true;
         if (selectionMode) {
           setSelectionMode(false);
           setSelectedDocuments([]);
-          return true; // Prevent default back action
+          return true;
         }
-
-        // If any modal is open, close it instead of going back
         if (actionSheetVisible) {
           setActionSheetVisible(false);
           return true;
         }
-
         if (companyActionSheetVisible) {
           setCompanyActionSheetVisible(false);
           return true;
         }
-
         if (deleteModalVisible) {
           setDeleteModalVisible(false);
           return true;
         }
-
         if (renameModalVisible) {
           setRenameModalVisible(false);
           return true;
         }
-
-        if (showProgressModal) {
-          // Don't allow back during progress
-          return true;
-        }
-
+        if (showProgressModal) return true;
         if (companyDeleteModalVisible) {
           setCompanyDeleteModalVisible(false);
           return true;
         }
+        if (isSending || batchSendingInProgress) return true;
 
-        // If sending is in progress, prevent back navigation
-        if (isSending || batchSendingInProgress) {
+        if (router.canGoBack()) {
+          router.back();
           return true;
         }
 
-        // Implement double back press to exit
-        return handleDoubleBackPress();
+        return handleDoubleBackPress(); // 👈 Only gets called once at root
       };
 
-      // Add event listener for Android back button
       const subscription = BackHandler.addEventListener(
         'hardwareBackPress',
         onBackPress
       );
 
+      console.log('[BACK_HANDLER] BackHandler subscription added');
+
       return () => {
         subscription.remove();
-        // Clear the timer when the screen loses focus to prevent unexpected behavior
+        console.log('[BACK_HANDLER] BackHandler subscription removed');
+
         if (backPressTimer.current) {
           clearTimeout(backPressTimer.current);
+          console.log('[BACK_HANDLER] Cleared back press timer');
         }
-        setBackPressCount(0); // Reset count when leaving screen
+
+        backPressCountRef.current = 0;
       };
     }, [
       intentActive,
@@ -233,7 +238,6 @@ export default function DocumentsScreen() {
       companyDeleteModalVisible,
       isSending,
       batchSendingInProgress,
-      backPressCount, // Add backPressCount to dependencies
     ])
   );
 
@@ -1073,10 +1077,7 @@ export default function DocumentsScreen() {
               error
             );
           }
-
         }
-
-
 
         // PRIORITY 2: If no company ID passed, try to load from metadata
         if (!finalCompanyId) {
@@ -1150,7 +1151,7 @@ export default function DocumentsScreen() {
               }
             }
           }
-        
+
           try {
             const metadataKey = `document_metadata_${timestamp || Date.now()}`;
             const metadata = {
@@ -1496,7 +1497,9 @@ export default function DocumentsScreen() {
     documentType: 'purchase' | 'sale'
   ): boolean => {
     const specialSubtypes =
-      documentType === 'purchase' ? ['WH1', 'WH2','General'] : ['GV1', 'GV2','General'];
+      documentType === 'purchase'
+        ? ['WH1', 'WH2', 'General']
+        : ['GV1', 'GV2', 'General'];
 
     // Filter documents by the specified type
     const typeDocuments = documents.filter(
@@ -1716,7 +1719,7 @@ export default function DocumentsScreen() {
 
     // Check if this is a special subtype that should be sent individually to updated-files endpoint
     // ONLY when sent individually (not in batch)
-    const specialSubtypes = ['WH1', 'WH2', 'GV1', 'GV2','General'];
+    const specialSubtypes = ['WH1', 'WH2', 'GV1', 'GV2', 'General'];
     if (
       document.documentSubtype &&
       specialSubtypes.includes(document.documentSubtype)

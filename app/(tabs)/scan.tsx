@@ -519,50 +519,36 @@ export default function ScanScreen() {
     // Apply crop with device-independent coordinate mapping
     const handleApplyCrop = async () => {
       if (!localImageDimensions || !imageUri) return;
-
+    
       try {
         setIsApplying(true);
-
-        // Calculate the inverse of the image scale to map from screen coordinates to original image coordinates
-        const scaleToOriginal = 1 / imageScale;
-
-        // Calculate crop coordinates relative to the original image
-        // First, get the position relative to the image's top-left corner in screen coordinates
-        const relativeScreenX = Math.max(0, cropArea.x - imagePosition.x);
-        const relativeScreenY = Math.max(0, cropArea.y - imagePosition.y);
-
-        // Then, map these screen coordinates to the original image coordinates
-        const relativeX = relativeScreenX * scaleToOriginal;
-        const relativeY = relativeScreenY * scaleToOriginal;
-        const relativeWidth = cropArea.width * scaleToOriginal;
-        const relativeHeight = cropArea.height * scaleToOriginal;
-
-        // Ensure coordinates are within original image bounds
-        const finalX = Math.max(
-          0,
-          Math.min(relativeX, localImageDimensions.width - 1)
-        );
-        const finalY = Math.max(
-          0,
-          Math.min(relativeY, localImageDimensions.height - 1)
-        );
-
-        // Ensure crop area doesn't exceed image bounds
-        const finalWidth = Math.min(
-          relativeWidth,
-          localImageDimensions.width - finalX
-        );
-        const finalHeight = Math.min(
-          relativeHeight,
-          localImageDimensions.height - finalY
-        );
-
-        // Ensure minimum crop dimensions (10% of original image's smaller dimension)
+    
+        const displayedWidth = localImageDimensions.width * imageScale;
+        const displayedHeight = localImageDimensions.height * imageScale;
+    
+        const cropLeftPercent = (cropArea.x - imagePosition.x) / displayedWidth;
+        const cropTopPercent = (cropArea.y - imagePosition.y) / displayedHeight;
+        const cropWidthPercent = cropArea.width / displayedWidth;
+        const cropHeightPercent = cropArea.height / displayedHeight;
+    
+        // Convert percentages to original image pixel values
+        const crop = {
+          originX: Math.max(0, cropLeftPercent * localImageDimensions.width),
+          originY: Math.max(0, cropTopPercent * localImageDimensions.height),
+          width: Math.min(
+            cropWidthPercent * localImageDimensions.width,
+            localImageDimensions.width
+          ),
+          height: Math.min(
+            cropHeightPercent * localImageDimensions.height,
+            localImageDimensions.height
+          ),
+        };
+    
         const minOriginalSize =
-          Math.min(localImageDimensions.width, localImageDimensions.height) *
-          0.1;
-
-        if (finalWidth < minOriginalSize || finalHeight < minOriginalSize) {
+          Math.min(localImageDimensions.width, localImageDimensions.height) * 0.1;
+    
+        if (crop.width < minOriginalSize || crop.height < minOriginalSize) {
           Alert.alert(
             'Crop Error',
             'Selected area is too small. Please select a larger area.'
@@ -570,30 +556,17 @@ export default function ScanScreen() {
           setIsApplying(false);
           return;
         }
-
-        // Apply crop using ImageManipulator
+    
         const result = await ImageManipulator.manipulateAsync(
           imageUri,
-          [
-            {
-              crop: {
-                originX: finalX,
-                originY: finalY,
-                width: finalWidth,
-                height: finalHeight,
-              },
-            },
-          ],
+          [{ crop }],
           { compress: 0.95, format: ImageManipulator.SaveFormat.JPEG }
         );
-
-        // Add checkmark overlay to indicate processed state
+    
         const markedResult = await addCheckmarkToImage(result.uri);
-
+    
         onApply(markedResult);
         setIsApplying(false);
-
-        // Show confirmation button after cropping
         setShowCropConfirmation(true);
       } catch (error) {
         console.error('Crop error:', error);
@@ -601,6 +574,7 @@ export default function ScanScreen() {
         setIsApplying(false);
       }
     };
+    
 
     if (!visible) return null;
 
