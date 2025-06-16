@@ -1496,7 +1496,7 @@ export default function DocumentsScreen() {
     documentType: 'purchase' | 'sale'
   ): boolean => {
     const specialSubtypes =
-      documentType === 'purchase' ? ['WH1', 'WH2'] : ['GV1', 'GV2'];
+      documentType === 'purchase' ? ['WH1', 'WH2','General'] : ['GV1', 'GV2','General'];
 
     // Filter documents by the specified type
     const typeDocuments = documents.filter(
@@ -1716,7 +1716,7 @@ export default function DocumentsScreen() {
 
     // Check if this is a special subtype that should be sent individually to updated-files endpoint
     // ONLY when sent individually (not in batch)
-    const specialSubtypes = ['WH1', 'WH2', 'GV1', 'GV2'];
+    const specialSubtypes = ['WH1', 'WH2', 'GV1', 'GV2','General'];
     if (
       document.documentSubtype &&
       specialSubtypes.includes(document.documentSubtype)
