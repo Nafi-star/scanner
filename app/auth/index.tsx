@@ -158,6 +158,7 @@ export default function AuthScreen() {
           <TextInput
             style={styles.input}
             placeholder="Username"
+            placeholderTextColor="#888"
             value={username}
             onChangeText={setUsername}
             autoCapitalize="none"
@@ -167,6 +168,7 @@ export default function AuthScreen() {
             <TextInput
               style={[styles.input, { flex: 1, paddingRight: 0 }]}
               placeholder="Password"
+              placeholderTextColor="#888"
               value={password}
               onChangeText={setPassword}
               secureTextEntry={!showPassword}
@@ -286,7 +288,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     backgroundColor: '#f5f5f5',
-    borderRadius: 12,
+    borderRadius: 14,
     width: '100%',
     paddingRight: 10,
   },
