@@ -150,7 +150,7 @@ export default function AuthScreen() {
     return (
       <View style={styles.content}>
         <View style={styles.titleContainer}>
-          <Text style={styles.title}>Welcome Back</Text>
+          <Text style={styles.title}>Welcome</Text>
           <Text style={styles.subtitle}>Sign in to continue</Text>
         </View>
 
