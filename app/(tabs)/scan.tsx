@@ -519,62 +519,109 @@ export default function ScanScreen() {
     // Apply crop with device-independent coordinate mapping
     const handleApplyCrop = async () => {
       if (!localImageDimensions || !imageUri) return;
-    
+
       try {
         setIsApplying(true);
-    
+
         const displayedWidth = localImageDimensions.width * imageScale;
         const displayedHeight = localImageDimensions.height * imageScale;
-    
-        const cropLeftPercent = (cropArea.x - imagePosition.x) / displayedWidth;
-        const cropTopPercent = (cropArea.y - imagePosition.y) / displayedHeight;
-        const cropWidthPercent = cropArea.width / displayedWidth;
-        const cropHeightPercent = cropArea.height / displayedHeight;
-    
-        // Convert percentages to original image pixel values
-        const crop = {
-          originX: Math.max(0, cropLeftPercent * localImageDimensions.width),
-          originY: Math.max(0, cropTopPercent * localImageDimensions.height),
-          width: Math.min(
-            cropWidthPercent * localImageDimensions.width,
-            localImageDimensions.width
+
+        console.log('[CROP_DEBUG] Displayed width:', displayedWidth);
+        console.log('[CROP_DEBUG] Displayed height:', displayedHeight);
+        console.log('[CROP_DEBUG] imagePosition:', imagePosition);
+        console.log('[CROP_DEBUG] cropArea:', cropArea);
+
+        // Calculate crop as percentages
+        const cropLeftPercent = Math.max(
+          0,
+          Math.min(1, (cropArea.x - imagePosition.x) / displayedWidth)
+        );
+        const cropTopPercent = Math.max(
+          0,
+          Math.min(1, (cropArea.y - imagePosition.y) / displayedHeight)
+        );
+        const cropWidthPercent = Math.max(
+          0,
+          Math.min(1, cropArea.width / displayedWidth)
+        );
+        const cropHeightPercent = Math.max(
+          0,
+          Math.min(1, cropArea.height / displayedHeight)
+        );
+
+        console.log('[CROP_DEBUG] cropLeftPercent:', cropLeftPercent);
+        console.log('[CROP_DEBUG] cropTopPercent:', cropTopPercent);
+        console.log('[CROP_DEBUG] cropWidthPercent:', cropWidthPercent);
+        console.log('[CROP_DEBUG] cropHeightPercent:', cropHeightPercent);
+
+        // Convert to pixel crop region
+        const rawCrop = {
+          originX: cropLeftPercent * localImageDimensions.width,
+          originY: cropTopPercent * localImageDimensions.height,
+          width: cropWidthPercent * localImageDimensions.width,
+          height: cropHeightPercent * localImageDimensions.height,
+        };
+
+        console.log('[CROP_DEBUG] Raw crop before adjustment:', rawCrop);
+
+        // Clamp crop to ensure it stays within image boundaries
+        const adjustedCrop = {
+          originX: Math.max(
+            0,
+            Math.min(rawCrop.originX, localImageDimensions.width - 1)
           ),
-          height: Math.min(
-            cropHeightPercent * localImageDimensions.height,
-            localImageDimensions.height
+          originY: Math.max(
+            0,
+            Math.min(rawCrop.originY, localImageDimensions.height - 1)
+          ),
+          width: Math.max(
+            1,
+            Math.min(
+              rawCrop.width,
+              localImageDimensions.width - rawCrop.originX
+            )
+          ),
+          height: Math.max(
+            1,
+            Math.min(
+              rawCrop.height,
+              localImageDimensions.height - rawCrop.originY
+            )
           ),
         };
-    
-        const minOriginalSize =
-          Math.min(localImageDimensions.width, localImageDimensions.height) * 0.1;
-    
-        if (crop.width < minOriginalSize || crop.height < minOriginalSize) {
-          Alert.alert(
-            'Crop Error',
-            'Selected area is too small. Please select a larger area.'
+
+        console.log('[CROP_DEBUG] Adjusted crop:', adjustedCrop);
+
+        // Skip if it's too small
+        const minSize =
+          Math.min(localImageDimensions.width, localImageDimensions.height) *
+          0.05;
+        if (adjustedCrop.width < minSize || adjustedCrop.height < minSize) {
+          console.warn(
+            '[CROP_DEBUG] Skipping crop: crop area too small after adjustment'
           );
           setIsApplying(false);
           return;
         }
-    
+
         const result = await ImageManipulator.manipulateAsync(
           imageUri,
-          [{ crop }],
+          [{ crop: adjustedCrop }],
           { compress: 0.95, format: ImageManipulator.SaveFormat.JPEG }
         );
-    
+
+        console.log('[CROP_DEBUG] Cropped image result:', result);
+
         const markedResult = await addCheckmarkToImage(result.uri);
-    
+
         onApply(markedResult);
         setIsApplying(false);
         setShowCropConfirmation(true);
       } catch (error) {
-        console.error('Crop error:', error);
-        Alert.alert('Crop Error', 'Failed to crop image. Please try again.');
+        console.error('[CROP_DEBUG] Unexpected crop error:', error);
         setIsApplying(false);
       }
     };
-    
 
     if (!visible) return null;
 
@@ -1311,7 +1358,6 @@ export default function ScanScreen() {
       } catch (metadataError) {
         console.log('Error saving document metadata:', metadataError);
       }
-
       router.push('/');
     } catch (error) {
       console.error('Error saving PDF:', error);
@@ -1920,8 +1966,8 @@ export default function ScanScreen() {
                       }}
                     >
                       {item.numerical_code}
-                    </Text>{" "}:{" "}
-                    {new Date(item.start_date).toLocaleDateString()} -{' '}
+                    </Text>{' '}
+                    : {new Date(item.start_date).toLocaleDateString()} -{' '}
                     {new Date(item.end_date).toLocaleDateString()}
                   </Text>
                 </View>

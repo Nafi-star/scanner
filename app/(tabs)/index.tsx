@@ -206,7 +206,7 @@ export default function DocumentsScreen() {
           return true;
         }
 
-        return handleDoubleBackPress(); // 👈 Only gets called once at root
+        return handleDoubleBackPress(); 
       };
 
       const subscription = BackHandler.addEventListener(
