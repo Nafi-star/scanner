@@ -1249,12 +1249,12 @@ export default function DocumentsScreen() {
     } as any);
 
     console.log(
-      `[UPLOAD] Sending request to: https://trmsfile.betale.et/api/v1/files/upload/`
+      `[UPLOAD] Sending request to: http://192.168.1.2:3015/api/v1/files/upload/`
     );
 
     // Upload the file to the server
     const uploadResponse = await fetch(
-      `https://trmsfile.betale.et/api/v1/files/upload/`,
+      `http://192.168.1.2:3015/api/v1/files/upload/`,
       {
         method: 'POST',
         body: formData,
