@@ -206,7 +206,7 @@ export default function DocumentsScreen() {
           return true;
         }
 
-        return handleDoubleBackPress(); 
+        return handleDoubleBackPress();
       };
 
       const subscription = BackHandler.addEventListener(
@@ -1285,10 +1285,10 @@ export default function DocumentsScreen() {
       throw new Error('File upload response does not contain a URL');
     }
 
-    const fullUrl = fileUrl;
+    const fullUrl = `http://192.168.1.2:3015${fileUrl}`;
     console.log(`[UPLOAD] Successfully uploaded. URL: ${fullUrl}`);
 
-    return fileUrl;
+    return fullUrl;
   };
 
   // Send special document subtypes (WH1, WH2, GV1, GV2) individually to updated-files endpoint
