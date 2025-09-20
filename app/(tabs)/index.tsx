@@ -1277,18 +1277,14 @@ export default function DocumentsScreen() {
     console.log(`[UPLOAD] Response data: ${JSON.stringify(uploadResult)}`);
 
     // Get the file URL from the response
-    const fileUrl =
-      uploadResult.data?.files[0]?.url || uploadResult.data?.files[0]?.filename;
+    const fileUrl = uploadResult.data?.files[0]?.url;
 
     if (!fileUrl) {
       console.log(`[UPLOAD] Error: No URL in response`);
       throw new Error('File upload response does not contain a URL');
     }
 
-    const fullUrl = `http://192.168.1.2:3015${fileUrl}`;
-    console.log(`[UPLOAD] Successfully uploaded. URL: ${fullUrl}`);
-
-    return fullUrl;
+    return fileUrl;
   };
 
   // Send special document subtypes (WH1, WH2, GV1, GV2) individually to updated-files endpoint
@@ -1384,9 +1380,9 @@ export default function DocumentsScreen() {
       console.error('[SEND SPECIAL] Error sending document:', error);
 
       // Only show alert if not being called from batch process
-      if (!batchSendingInProgress) {
-        Alert.alert('Error', `Failed to send document: ${error.message}`);
-      }
+      // if (!batchSendingInProgress) {
+      //   Alert.alert('Error', `Failed to send document: ${error.message}`);
+      // }
 
       return false;
     } finally {
@@ -1477,9 +1473,9 @@ export default function DocumentsScreen() {
       console.error('[SEND OTHERS] Error sending document:', error);
 
       // Only show alert if not being called from batch process
-      if (!batchSendingInProgress) {
-        Alert.alert('Error', `Failed to send document: ${error.message}`);
-      }
+      // if (!batchSendingInProgress) {
+      //   Alert.alert('Error', `Failed to send document: ${error.message}`);
+      // }
 
       return false;
     } finally {
@@ -1821,7 +1817,7 @@ export default function DocumentsScreen() {
       console.log('Sent ....');
     } catch (error) {
       console.error('[SEND] Error sending document:', error);
-      Alert.alert('Error', `Failed to send document: ${error.message}`);
+      // Alert.alert('Error', `Failed to send document: ${error.message}`);
     } finally {
       setIsSending(false);
       setSendingDocumentId(null);
